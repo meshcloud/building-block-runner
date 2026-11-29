@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os/exec"
+	"runtime"
 	"time"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -31,6 +32,21 @@ type Facade interface {
 	SetEnv(env map[string]string) error
 	SetStdout(w io.Writer)
 	SetStderr(w io.Writer)
+}
+
+// NewFacade runs binary in workingDir and gives it abortGrace to stop after its context ends.
+func NewFacade(workingDir string, binary Binary, abortGrace time.Duration) (Facade, error) {
+	tf, err := tfexec.NewTerraform(workingDir, binary.Path)
+	if err != nil {
+		return nil, err
+	}
+	// tfexec has no graceful stop on windows and refuses a wait delay there.
+	if runtime.GOOS != "windows" {
+		if err := tf.SetWaitDelay(abortGrace); err != nil {
+			return nil, err
+		}
+	}
+	return loggedFacade{tf}, nil
 }
 
 type loggedFacade struct {

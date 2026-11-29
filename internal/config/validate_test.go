@@ -17,7 +17,6 @@ func Test_Validate_ReportsEveryMissingSetting(t *testing.T) {
 		cfg.Meshstack = newMeshstack("http://localhost:8080", "", "")
 		cfg.Crypto = crypto.Crypto{PrivateKeys: crypto.PrivateKeys{parsedPrivateKey(t)}}
 		cfg.Dispatcher.ForTypes = RunnerTypes{RunnerTypeTf}
-		cfg.Tf.CacheDir = "/tmp/tfcache"
 		return cfg
 	}
 
@@ -34,8 +33,7 @@ dispatcher.pollingInterval must be positive
 dispatcher.timeout must be positive
 dispatcher.killGrace must be at least tf.abortGrace + 30s, so that a stopped run has time to send its final status
 dispatcher.maxConcurrentJobs must not be 0, a negative value means unlimited`)
-		assert.EqualError(t, new(Config).Tf.Validate(), `tf.cacheDir is required
-tf.initTimeout must be positive
+		assert.EqualError(t, new(Config).Tf.Validate(), `tf.initTimeout must be positive
 tf.abortGrace must be positive`)
 	})
 

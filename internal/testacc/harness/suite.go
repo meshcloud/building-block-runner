@@ -23,7 +23,6 @@ type Suite struct {
 
 	RunnerBinary string
 	CoverDir     string
-	TfCacheDir   string
 	Tofu         tf.Binaries
 	TofuVersion  string
 	// TofuCliConfig is empty when the provider comes from the registry.

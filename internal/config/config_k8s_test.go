@@ -84,7 +84,7 @@ func Test_LoadK8s_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 				KillGrace:         xtime.Seconds(120),
 			},
 			K8s: &K8s{Namespace: "default", JobSpecTemplates: typeTemplates},
-			Tf:  defaultTf(runnerUuid),
+			Tf:  tf.Default(),
 		}, cfg)
 	})
 }

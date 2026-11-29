@@ -1,0 +1,31 @@
+{
+  "version": 4,
+  "terraform_version": "1.11.0",
+  "serial": 3,
+  "lineage": "5d0e1f2a-0000-4000-8000-000000000000",
+  "outputs": {},
+  "resources": [
+    {
+      "mode": "data",
+      "type": "external",
+      "name": "noop",
+      "provider": "provider[\"registry.opentofu.org/hashicorp/external\"]",
+      "instances": [{"schema_version": 0, "attributes": {}}]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "buckets",
+      "provider": "provider[\"registry.opentofu.org/hashicorp/aws\"].west",
+      "instances": [{"index_key": 0, "attributes": {}}, {"index_key": 1, "attributes": {}}]
+    },
+    {
+      "mode": "managed",
+      "type": "meshstack_project",
+      "name": "project",
+      "provider": "provider[\"registry.opentofu.org/meshcloud/meshstack\"]",
+      "instances": [{"attributes": {}}]
+    }
+  ],
+  "check_results": null
+}

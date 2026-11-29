@@ -148,6 +148,8 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 			Name:      setting.ApiToken.EnvKey(),
 			ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{Name: "run-json-" + run.Metadata.Uuid, Key: runTokenKey}},
 		}, env[setting.ApiToken.EnvKey()])
+		assert.Equal(t, corev1.TerminationMessagePathDefault, env[executor.EnvUsageFile].Value)
+		assert.Equal(t, corev1.TerminationMessageReadFile, container.TerminationMessagePolicy)
 		assert.Equal(t, resource.MustParse("2Gi"), container.Resources.Limits[corev1.ResourceMemory])
 		assert.Equal(t, resource.MustParse("256Mi"), container.Resources.Requests[corev1.ResourceMemory])
 	})

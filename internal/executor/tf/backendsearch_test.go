@@ -25,37 +25,37 @@ func TestFindBackendConfig(t *testing.T) {
 	}
 
 	t.Run("hcl", func(t *testing.T) {
-		found, match, diags := tf.FindBackendConfig(getTestFs(t))
+		backend, found, diags := tf.FindBackendConfig(getTestFs(t))
 		require.Empty(t, diags)
 		assert.True(t, found)
-		assert.Equal(t, "test.tf", match)
+		assert.Equal(t, tf.BackendConfig{Type: "http", File: "test.tf"}, backend)
 	})
 
 	t.Run("json", func(t *testing.T) {
-		found, match, diags := tf.FindBackendConfig(getTestFs(t))
+		backend, found, diags := tf.FindBackendConfig(getTestFs(t))
 		require.Empty(t, diags)
 		assert.True(t, found)
-		assert.Equal(t, "test.tf.json", match)
+		assert.Equal(t, tf.BackendConfig{Type: "http", File: "test.tf.json"}, backend)
 	})
 
 	t.Run("json list", func(t *testing.T) {
-		found, match, diags := tf.FindBackendConfig(getTestFs(t))
+		backend, found, diags := tf.FindBackendConfig(getTestFs(t))
 		require.Empty(t, diags)
 		assert.True(t, found)
-		assert.Equal(t, "testlist.tf.json", match)
+		assert.Equal(t, tf.BackendConfig{Type: "http", File: "testlist.tf.json"}, backend)
 	})
 
 	t.Run("commented out", func(t *testing.T) {
-		found, match, diags := tf.FindBackendConfig(getTestFs(t))
+		backend, found, diags := tf.FindBackendConfig(getTestFs(t))
 		require.Empty(t, diags)
 		assert.False(t, found)
-		assert.Empty(t, match)
+		assert.Zero(t, backend)
 	})
 
 	t.Run("broken config", func(t *testing.T) {
-		found, match, diags := tf.FindBackendConfig(getTestFs(t))
+		backend, found, diags := tf.FindBackendConfig(getTestFs(t))
 		require.Len(t, diags, 4)
 		assert.False(t, found)
-		assert.Empty(t, match)
+		assert.Zero(t, backend)
 	})
 }

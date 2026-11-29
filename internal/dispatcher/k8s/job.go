@@ -146,6 +146,9 @@ func (d *Dispatcher) newJob(run dispatcher.Run, runnerType config.RunnerType, te
 	container := &pod.Spec.Containers[runner]
 	container.Image = withDefaultTag(container.Image, build.ImageTag())
 	container.SecurityContext = restrictedSecurityContext()
+	// The usage record is the whole termination message, which must never fall back to the customer's log.
+	container.TerminationMessagePolicy = corev1.TerminationMessageReadFile
+	env = append(env, corev1.EnvVar{Name: executor.EnvUsageFile, Value: cmp.Or(container.TerminationMessagePath, corev1.TerminationMessagePathDefault)})
 	container.Env = replaceByName(container.Env, envVarName, env...)
 	container.VolumeMounts = replaceByName(container.VolumeMounts, volumeMountName, d.volumeMounts(hasWifToken(secret))...)
 	container.WorkingDir = workDir

@@ -20,6 +20,7 @@ func (tfcmd *ApplyCommand) execute() error {
 	var tfEnv map[string]string
 	prepare, cancelPreparation := tfcmd.preparePhases(&tf, &tfEnv)
 	defer cancelPreparation()
+	defer func() { tfcmd.writeUsage(tf) }()
 	return tfcmd.runPhases(append(prepare,
 		phase{tfcmd.steps.execute, func() error { return tfcmd.apply(tf) }},
 		phase{tfcmd.steps.output, func() error { return tfcmd.collectOutputs(tf) }},

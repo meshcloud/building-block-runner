@@ -74,7 +74,11 @@ func (tfcmd *GenericCmd) initWorkspace(ctx context.Context, tf Facade) error {
 		tfcmd.steps.initTf.Logf("Init with tf %s failed. %s", tfcmd.tfVersion(), initFailedHint)
 		return err
 	}
-	return tfcmd.useWorkspaceIfNeeded(ctx, tf)
+	if err := tfcmd.useWorkspaceIfNeeded(ctx, tf); err != nil {
+		return err
+	}
+	tfcmd.initialized = true
+	return nil
 }
 
 func (tfcmd *GenericCmd) preRunScriptPhase(tfEnv map[string]string) error {

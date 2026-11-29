@@ -56,6 +56,7 @@ type GenericCmd struct {
 	source               GitSource
 	moduleDir            string
 	useWorkspaces        bool
+	initialized          bool
 	keycloakWifTokenFile string
 	binary               tfbinary.Binary
 	reporter             *executor.Reporter

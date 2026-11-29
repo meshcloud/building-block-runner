@@ -24,6 +24,7 @@ type Facade interface {
 	Destroy(ctx context.Context, opts ...tfexec.DestroyOption) error
 
 	Output(ctx context.Context, opts ...tfexec.OutputOption) (map[string]tfexec.OutputMeta, error)
+	StatePull(ctx context.Context, opts ...tfexec.StatePullOption) (string, error)
 
 	WorkspaceList(ctx context.Context, opts ...tfexec.WorkspaceListOption) ([]string, string, error)
 	WorkspaceNew(ctx context.Context, workspace string, opts ...tfexec.WorkspaceNewCmdOption) error
@@ -80,6 +81,11 @@ func (tf loggedFacade) Destroy(ctx context.Context, opts ...tfexec.DestroyOption
 func (tf loggedFacade) Output(ctx context.Context, opts ...tfexec.OutputOption) (_ map[string]tfexec.OutputMeta, err error) {
 	defer logFinished(ctx, "output", time.Now(), &err)
 	return tf.Facade.Output(ctx, opts...)
+}
+
+func (tf loggedFacade) StatePull(ctx context.Context, opts ...tfexec.StatePullOption) (_ string, err error) {
+	defer logFinished(ctx, "state pull", time.Now(), &err)
+	return tf.Facade.StatePull(ctx, opts...)
 }
 
 func (tf loggedFacade) WorkspaceList(ctx context.Context, opts ...tfexec.WorkspaceListOption) (_ []string, _ string, err error) {

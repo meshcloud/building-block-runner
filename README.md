@@ -124,6 +124,8 @@ These keys apply to the `run-controller` only.
 | `k8s.jobTtl` | `RUNNER_K8S_JOB_TTL` | `60m` | Time a finished Job stays |
 | `k8s.jobSpecTemplates.<type>` |  |  | A Job template per runner type. `ALL` merges onto the built-in template and each type onto `ALL` |
 
+The Role of the run-controller needs `get`, `list` and `watch` on `pods` in `k8s.namespace` for the usage metrics.
+
 ### Logs and Health
 
 The runner logs at the level in `RUNNER_LOG_LEVEL`: `debug`, `info` (default), `warn` or `error`, and in the
@@ -133,6 +135,18 @@ tofu output of the customer, is logged at `debug` only.
 
 The runner serves `/healthz` for liveness probes and `/metrics` on the port in `metrics.port` or `RUNNER_METRICS_PORT`,
 or in `PORT` when neither is set, and serves neither endpoint without a port. Every image sets `RUNNER_METRICS_PORT=2112`.
+
+The run-controller also tracks what its tf runs use. Each tf run writes a usage record to the termination message of its
+container, and the run-controller reads it from the pod:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `building_block_runner_tf_provider_runs_total` | `provider`, `version` | Finished tf runs per provider in their lock file. Beyond 50 pairs, both labels are `other` |
+| `building_block_runner_tf_state_size_bytes` | `main_provider` | State size after an apply or a plan |
+| `building_block_runner_tf_state_resources` | `main_provider` | Managed resource instances in the state after an apply or a plan |
+
+`main_provider` is the provider with the most managed resource instances, leaving out the built-in `terraform` provider
+of `terraform_data`. It is `none` for a state without such instances, and `other` beyond 10 providers. A provider of the OpenTofu or Terraform registry drops its host, as in `hashicorp/aws`.
 
 ## Development
 

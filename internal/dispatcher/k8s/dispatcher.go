@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -22,6 +23,7 @@ import (
 	"github.com/meshcloud/building-block-runner/v2/internal/dispatcher"
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
 	"github.com/meshcloud/building-block-runner/v2/internal/metrics"
+	"github.com/meshcloud/building-block-runner/v2/internal/usage"
 )
 
 type Dispatcher struct {
@@ -29,10 +31,14 @@ type Dispatcher struct {
 	clientset       kubernetes.Interface
 	tokens          workloadIdentityTokens
 	fetchOidcIssuer func(context.Context) (string, error)
+	recordUsage     func(record usage.Record, result string)
 	factory         informers.SharedInformerFactory
 	jobs            batchinformers.JobInformer
 	stopped         <-chan struct{}
 	finished        chan dispatcher.Finished
+	started         time.Time
+	// podAccessRecheck is a field, so a test need not wait minutes.
+	podAccessRecheck time.Duration
 
 	// The informer's event handler alone uses running and reported.
 	running  map[string]bool
@@ -65,10 +71,13 @@ func newDispatcher(ctx context.Context, cfg config.Config, clientset kubernetes.
 		fetchOidcIssuer: func(ctx context.Context) (string, error) {
 			return fetchOidcIssuer(ctx, clientset)
 		},
-		stopped:  ctx.Done(),
-		finished: make(chan dispatcher.Finished),
-		running:  map[string]bool{},
-		reported: map[string]bool{},
+		recordUsage:      metrics.ObserveUsage,
+		stopped:          ctx.Done(),
+		finished:         make(chan dispatcher.Finished),
+		started:          time.Now(),
+		podAccessRecheck: podAccessRecheck,
+		running:          map[string]bool{},
+		reported:         map[string]bool{},
 	}
 	if err := d.watchJobs(ctx); err != nil {
 		return nil, err

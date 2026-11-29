@@ -59,7 +59,7 @@ tasks:
       - go run -tags k8s ./cmd/runner {{.CLI_ARGS}}
 
   container:build:
-    desc: Build the image TARGET (runner or tf) as IMAGE from this working tree, uncommitted changes included, with TAGS and FOR_TYPES. MINIKUBE=1 loads it into minikube.
+    desc: Build the image TARGET (runner or tf) as IMAGE from this working tree, uncommitted changes included, with TAGS and FOR_TYPES. MESHSTACK_PROVIDER=snapshot runs the provider of its main branch. MINIKUBE=1 loads it into minikube.
     requires:
       vars: [IMAGE]
     vars:
@@ -68,7 +68,7 @@ tasks:
         sh: go env GOARCH
     cmds:
       - GOOS=linux GOARCH={{.ARCH}} go build -buildvcs=true -tags '{{.TAGS}}' -trimpath -ldflags '-s -w' -o bin/runner-linux-{{.ARCH}} ./cmd/runner
-      - docker build --platform linux/{{.ARCH}} --build-arg BINARY=prebuilt --build-arg FOR_TYPES='{{.FOR_TYPES}}' --target {{.TARGET}} -t {{.IMAGE}} -f containers/Dockerfile .
+      - docker build --platform linux/{{.ARCH}} --build-arg BINARY=prebuilt --build-arg FOR_TYPES='{{.FOR_TYPES}}' --build-arg MESHSTACK_PROVIDER='{{.MESHSTACK_PROVIDER | default "released"}}' --target {{.TARGET}} -t {{.IMAGE}} -f containers/Dockerfile .
       - '{{if .MINIKUBE}}minikube image load {{.IMAGE}}{{end}}'
 
   start:runner:

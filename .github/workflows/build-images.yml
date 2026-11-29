@@ -1,4 +1,4 @@
-name: Build Release Images
+name: Build Images
 
 env:
   REGISTRY: ghcr.io
@@ -12,9 +12,12 @@ on:
         description: "Release version to tag images with, e.g. v1.2.3"
         required: true
         type: string
+  # Builds the images of main again, such as for a new meshstack provider snapshot.
+  workflow_dispatch:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,6 +57,30 @@ jobs:
         with:
           fetch-depth: 0 # go build derives the version from the tags
 
+      - name: Resolve image tags
+        id: meta
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.app }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          img="${REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          hub="${DOCKERHUB_REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          {
+            echo "tags<<EOF"
+            if [ -n "$VERSION" ]; then
+              printf '%s\n' "${img}:${VERSION}" "${img}:latest" "${hub}:${VERSION}" "${hub}:latest"
+            else
+              printf '%s\n' "${img}:main" "${img}:${GITHUB_SHA}" "${hub}:main" "${hub}:${GITHUB_SHA}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$VERSION" ]; then
+            echo "meshstack_provider=released" >> "$GITHUB_OUTPUT"
+          else
+            echo "meshstack_provider=snapshot" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -80,11 +107,8 @@ jobs:
           target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:${{ inputs.version }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:latest
-            ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:${{ inputs.version }}
-            ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           build-args: |
             TAGS=${{ matrix.tags }}
             FOR_TYPES=${{ matrix.for_types }}
+            MESHSTACK_PROVIDER=${{ steps.meta.outputs.meshstack_provider }}

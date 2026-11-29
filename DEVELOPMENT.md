@@ -83,6 +83,17 @@ Without `BUILDING_BLOCK_RUNNER_TEST_ACC=1`, which that file sets, the suite skip
 `RUNNER_TESTACC_KEEP=1` it keeps the objects in meshStack and the dirs of each test.
 `task test:acc:coverage` runs the unit tests and the suite and reports their merged coverage.
 
+## Images of main
+
+Every push to `main` pushes the images with the tags `main` and the commit sha, which meshcloud-dev runs. Their tf
+images run the meshstack provider of `ghcr.io/meshcloud/terraform-provider-meshstack:main` for every module through
+`dev_overrides` in `/opt/tf/dev-override.tfrc`. A release image has none of
+this. Dispatching the `Build Images` workflow on `main` builds the images of `main` again with the newest snapshot:
+
+```bash
+gh workflow run build-images.yml --ref main
+```
+
 ## Release
 
 Push a semver tag on `main`, for example:

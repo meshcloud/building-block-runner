@@ -38,5 +38,6 @@ func Test_childEnv_PassesProxyAndCaSettingsAndNothingUnlisted(t *testing.T) {
 		"PATH", "HOME", "TMPDIR", "TMP", "TEMP", "RUNNER_LOG_LEVEL", "RUNNER_LOG_FORMAT", "GOCOVERDIR",
 		"CUSTOM_CA_CERTS_PATH", "SSH_KNOWN_HOSTS", "NIX_CONFIG", "MESHSTACK_SKIP_VERSION_CHECK",
 		"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH", "CHECKPOINT_DISABLE", "TF_IN_AUTOMATION",
+		"TF_CLI_CONFIG_FILE",
 	}), slices.Collect(maps.Keys(vars)))
 }

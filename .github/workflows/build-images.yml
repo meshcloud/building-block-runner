@@ -1,4 +1,4 @@
-name: Build Release Images
+name: Build Images
 
 env:
   REGISTRY: ghcr.io
@@ -11,6 +11,14 @@ on:
       version:
         description: "Release version to tag images with, e.g. v1.2.3"
         required: true
+        type: string
+  # On main it builds the images of main again, such as for a new meshstack provider snapshot. On another branch it
+  # pushes test images to GHCR with the tag it is given.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag on a branch other than main, such as the branch name"
+        required: false
         type: string
 
 jobs:
@@ -54,6 +62,40 @@ jobs:
         with:
           fetch-depth: 0 # go build derives the version from the tags
 
+      - name: Resolve image tags
+        id: meta
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.app }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          img="${REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          hub="${DOCKERHUB_REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          {
+            echo "tags<<EOF"
+            if [ -n "$VERSION" ]; then
+              printf '%s\n' "${img}:${VERSION}" "${img}:latest" "${hub}:${VERSION}" "${hub}:latest"
+            elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              printf '%s\n' "${img}:main" "${img}:${GITHUB_SHA}" "${hub}:main" "${hub}:${GITHUB_SHA}"
+            else
+              if [[ ! "$TAG" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ || "$TAG" =~ ^(main|latest|v[0-9].*)$ ]]; then
+                echo "::error::Give a tag other than main, latest or a version for a build of ${GITHUB_REF}."
+                exit 1
+              fi
+              echo "${img}:${TAG}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$VERSION" ]; then
+            echo "meshstack_provider=released" >> "$GITHUB_OUTPUT"
+          else
+            echo "meshstack_provider=snapshot" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$VERSION" ] || [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -65,7 +107,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Login to Docker Hub
-        if: github.repository_owner == 'meshcloud'
+        if: github.repository_owner == 'meshcloud' && steps.meta.outputs.dockerhub == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.DOCKERHUB_REGISTRY }}
@@ -80,11 +122,8 @@ jobs:
           target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:${{ inputs.version }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:latest
-            ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:${{ inputs.version }}
-            ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.app }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           build-args: |
             TAGS=${{ matrix.tags }}
             FOR_TYPES=${{ matrix.for_types }}
+            MESHSTACK_PROVIDER=${{ steps.meta.outputs.meshstack_provider }}

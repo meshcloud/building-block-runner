@@ -1,5 +1,7 @@
 # builder builds the binary from a clean clone; prebuilt takes bin/runner-linux-<arch> of task container:build.
 ARG BINARY=builder
+# snapshot runs the meshstack provider of the provider's main for every module, which only images of main do.
+ARG MESHSTACK_PROVIDER=released
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
@@ -50,7 +52,7 @@ COPY --from=binary --chown=meshcloud:meshcloud --chmod=755 /app/runner /app/runn
 ARG FOR_TYPES=""
 ENV RUNNER_DISPATCHER_FOR_TYPES=${FOR_TYPES}
 
-FROM base AS tf
+FROM base AS tf-base
 
 USER root
 RUN apk add --no-cache git jq openssh curl xz coreutils python3 && \
@@ -87,6 +89,17 @@ COPY --chown=meshcloud:meshcloud --chmod=644 containers/known_hosts /app/known_h
 ENV SSH_KNOWN_HOSTS=/app/known_hosts
 
 COPY --from=binary --chown=meshcloud:meshcloud --chmod=755 /app/runner /app/runner
+
+FROM tf-base AS tf-released
+
+FROM tf-base AS tf-snapshot
+USER root
+COPY --from=ghcr.io/meshcloud/terraform-provider-meshstack:main /terraform-provider-meshstack /opt/tf/meshstack-provider-snapshot/terraform-provider-meshstack
+COPY --chmod=644 containers/dev-override.tfrc /opt/tf/dev-override.tfrc
+USER 2000
+ENV TF_CLI_CONFIG_FILE=/opt/tf/dev-override.tfrc
+
+FROM tf-${MESHSTACK_PROVIDER} AS tf
 
 # Last, so that tf-block-runner and building-block-runner share the nix layer.
 ARG FOR_TYPES=""

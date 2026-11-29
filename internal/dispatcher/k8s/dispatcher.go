@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -33,6 +34,7 @@ type Dispatcher struct {
 	jobs            batchinformers.JobInformer
 	stopped         <-chan struct{}
 	finished        chan dispatcher.Finished
+	started         time.Time
 
 	// The informer's event handler alone uses running and reported.
 	running  map[string]bool
@@ -67,6 +69,7 @@ func newDispatcher(ctx context.Context, cfg config.Config, clientset kubernetes.
 		},
 		stopped:  ctx.Done(),
 		finished: make(chan dispatcher.Finished),
+		started:  time.Now(),
 		running:  map[string]bool{},
 		reported: map[string]bool{},
 	}

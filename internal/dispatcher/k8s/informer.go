@@ -47,6 +47,9 @@ func (d *Dispatcher) watchJobs(ctx context.Context) error {
 }
 
 func (d *Dispatcher) Init(ctx context.Context) (dispatcher.InitState, error) {
+	if err := d.watchUsage(ctx); err != nil {
+		return dispatcher.InitState{}, err
+	}
 	d.factory.Start(d.stopped)
 	if !cache.WaitForCacheSync(ctx.Done(), d.jobs.Informer().HasSynced) {
 		return dispatcher.InitState{}, fmt.Errorf("the Jobs of runner %s did not sync: %w", d.cfg.Uuid, context.Cause(ctx))

@@ -108,9 +108,14 @@ func (tfcmd *GenericCmd) prepareSources(ctx context.Context) (Facade, map[string
 	if err := tfcmd.source.Fetch(ctx, tfcmd.cfg); err != nil {
 		return nil, nil, timedOut(ctx, "the git clone", err)
 	}
-	tf, err := tfcmd.bin.GetTF(ctx, tfcmd.moduleDir, tfcmd.tfVersion())
+	binary, err := tfcmd.bin.Resolve(ctx, filepath.Join(tfcmd.source.runDir, tofuBinDir), tfcmd.tfVersion())
 	if err != nil {
 		return nil, nil, timedOut(ctx, "the tf install", err)
+	}
+	tfcmd.binary = binary
+	tf, err := NewFacade(tfcmd.moduleDir, binary, tfcmd.cfg.AbortGrace.Duration)
+	if err != nil {
+		return nil, nil, err
 	}
 	tfEnv, err := tfcmd.buildTfEnv()
 	if err != nil {
@@ -165,3 +170,5 @@ func (*GenericCmd) logTofuTo(tf Facade, step *executor.Step) {
 	tf.SetStdout(step)
 	tf.SetStderr(step)
 }
+
+const tofuBinDir = "tofu-bin"

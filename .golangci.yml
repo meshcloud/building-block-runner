@@ -76,6 +76,11 @@ linters:
           - gosec
         text: G101|G204
         path: _test\.go
+      # A downloaded tofu and a fake tofu of a test must be executable.
+      - linters:
+          - gosec
+        text: G306
+        path: internal/executor/tf/tfbinaries(_test)?\.go
       # meshStack encrypts with RSA-OAEP over SHA-1.
       - linters:
           - gosec

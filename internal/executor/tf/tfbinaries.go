@@ -3,25 +3,23 @@ package tf
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"time"
 
-	"github.com/gofrs/flock"
 	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/hc-install/product"
 	"github.com/hashicorp/hc-install/releases"
-	"github.com/hashicorp/terraform-exec/tfexec"
 	"github.com/opentofu/tofudl"
 )
 
-const (
-	installLockRetryDelay = 500 * time.Millisecond
-	tofuBinaryName        = "tofu"
-)
+const tofuBinaryName = "tofu"
 
 var lastTerraformVersion = version.Must(version.NewVersion("1.5.5"))
 
@@ -29,144 +27,204 @@ var lastTerraformVersion = version.Must(version.NewVersion("1.5.5"))
 var hashicorpSecurityArmoredPublicKey string
 
 type Binaries struct {
-	dir        string
-	abortGrace time.Duration
-	download   func(ctx context.Context, ver, dir string) (binaryName string, err error)
+	download func(ctx context.Context, verConstraint, dir string) (binaryName string, ver *version.Version, err error)
 }
 
-func NewBinaries(dir string, abortGrace time.Duration) (Binaries, error) {
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+// localTofu is the tofu on PATH, such as the one of the tf image. Its zero value matches no version.
+type localTofu struct {
+	path    string
+	version *version.Version
+}
+
+func NewBinaries(downloaderOptions ...tofudl.ConfigOpt) (Binaries, error) {
+	releases, err := tofudl.New(downloaderOptions...)
+	if err != nil {
 		return Binaries{}, err
 	}
-	return Binaries{dir: dir, abortGrace: abortGrace, download: download}, nil
+	download := func(ctx context.Context, verConstraint, dir string) (string, *version.Version, error) {
+		return downloadRelease(ctx, releases, verConstraint, dir)
+	}
+	return Binaries{download: download}, nil
 }
 
-func (bin Binaries) GetTF(ctx context.Context, workingDir string, ver string) (Facade, error) {
-	unlock, err := bin.lock(ctx, ver)
+func findTofu(ctx context.Context) localTofu {
+	cmd := exec.CommandContext(ctx, tofuBinaryName, "version", "-json")
+	output, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return localTofu{}
 	}
-	defer unlock()
-
-	execPath, err := bin.install(ctx, ver)
+	var tofuVersion struct {
+		TerraformVersion string `json:"terraform_version"`
+	}
+	if json.Unmarshal(output, &tofuVersion) != nil {
+		return localTofu{}
+	}
+	ver, err := version.NewVersion(tofuVersion.TerraformVersion)
 	if err != nil {
-		return nil, err
+		return localTofu{}
 	}
-	tf, err := tfexec.NewTerraform(workingDir, execPath)
-	if err != nil {
-		return nil, err
-	}
-	// tfexec has no graceful stop on windows and refuses a wait delay there.
-	if runtime.GOOS != "windows" {
-		if err := tf.SetWaitDelay(bin.abortGrace); err != nil {
-			return nil, err
-		}
-	}
-	return loggedFacade{tf}, nil
+	return localTofu{path: cmd.Path, version: ver}
 }
 
-func (bin Binaries) lock(ctx context.Context, ver string) (unlock func(), err error) {
-	//goland:noinspection GoResourceLeak // the returned unlock func closes the lock.
-	lock := flock.New(filepath.Join(bin.dir, ver+".lock"))
-	if _, err := lock.TryLockContext(ctx, installLockRetryDelay); err != nil {
-		return nil, fmt.Errorf("lock the install dir of tf %s: %w", ver, err)
-	}
-	return func() {
-		if err := lock.Close(); err != nil {
-			slog.WarnContext(ctx, "unlocking the install dir of the tf binary failed", "version", ver, "error", err)
-		}
-	}, nil
+func (t localTofu) satisfies(constraints version.Constraints) bool {
+	return t.version != nil && t.version.GreaterThan(lastTerraformVersion) && constraints.Check(t.version)
 }
 
-func (bin Binaries) install(ctx context.Context, ver string) (string, error) {
-	versionDir := filepath.Join(bin.dir, ver)
-	if _, err := os.Stat(versionDir); err == nil {
-		execPath := installedBinary(versionDir)
-		slog.InfoContext(ctx, "using the cached tf binary", "version", ver, "path", execPath)
-		return execPath, nil
-	}
+// Binary is the tofu or terraform binary a run uses.
+type Binary struct {
+	Path    string
+	Version *version.Version
+}
 
-	if err := bin.removeInterruptedInstalls(ctx, ver); err != nil {
-		return "", err
-	}
-	tmpDir, err := os.MkdirTemp(bin.dir, ver+".tmp-")
+func (b Binary) IsTofu() bool {
+	return b.Version != nil && b.Version.GreaterThan(lastTerraformVersion)
+}
+
+// Resolve resolves terraformVersion, an exact version or a constraint for OpenTofu, to the tofu on PATH or to a binary
+// that it downloads to binDir.
+func (bin Binaries) Resolve(ctx context.Context, binDir, terraformVersion string) (Binary, error) {
+	_, constraints, err := parseTerraformVersion(terraformVersion)
 	if err != nil {
-		return "", err
+		return Binary{}, err
 	}
-	defer func() {
-		if removeErr := os.RemoveAll(tmpDir); removeErr != nil {
-			slog.WarnContext(ctx, "removing the temporary install dir of the tf binary failed", "version", ver, "dir", tmpDir, "error", removeErr)
+	if err = os.MkdirAll(binDir, 0o700); err != nil {
+		return Binary{}, err
+	}
+	execPath := filepath.Join(binDir, tofuBinaryName)
+	if tofu := findTofu(ctx); tofu.satisfies(constraints) {
+		slog.InfoContext(ctx, "using the tofu on PATH", "terraformVersion", terraformVersion, "version", tofu.version.Original(), "path", tofu.path)
+		if err = os.Symlink(tofu.path, execPath); err != nil {
+			return Binary{}, err
 		}
-	}()
-
+		return Binary{Path: execPath, Version: tofu.version}, linkTerraformToTofu(binDir)
+	}
 	started := time.Now()
-	binaryName, err := bin.download(ctx, ver, tmpDir)
+	binaryName, ver, err := bin.download(ctx, terraformVersion, binDir)
 	if err != nil {
-		return "", fmt.Errorf("download tf %s: %w", ver, err)
+		return Binary{}, fmt.Errorf("download tf %s: %w", terraformVersion, err)
 	}
-	if err := os.Rename(tmpDir, versionDir); err != nil {
-		return "", err
-	}
-	execPath := filepath.Join(versionDir, binaryName)
-	slog.InfoContext(ctx, "installed the tf binary", "version", ver, "path", execPath, "duration", time.Since(started))
-	return execPath, nil
-}
-
-// The older layout named the tofu binary terraform and linked tofu to it.
-func installedBinary(versionDir string) string {
-	tofuPath := filepath.Join(versionDir, tofuBinaryName)
-	if _, err := os.Stat(tofuPath); err == nil {
-		return tofuPath
-	}
-	return filepath.Join(versionDir, product.Terraform.BinaryName())
-}
-
-func (bin Binaries) removeInterruptedInstalls(ctx context.Context, ver string) error {
-	leftovers, err := filepath.Glob(filepath.Join(bin.dir, ver+".tmp-*"))
-	if err != nil {
-		return err
-	}
-	for _, leftover := range leftovers {
-		slog.InfoContext(ctx, "removing an interrupted install of the tf binary", "version", ver, "dir", leftover)
-		if err := os.RemoveAll(leftover); err != nil {
-			return err
+	execPath = filepath.Join(binDir, binaryName)
+	if binaryName == tofuBinaryName {
+		if err = linkTerraformToTofu(binDir); err != nil {
+			return Binary{}, err
 		}
 	}
-	return nil
+	slog.InfoContext(ctx, "installed the tf binary", "terraformVersion", terraformVersion, "version", ver.Original(), "path", execPath, "duration", time.Since(started))
+	return Binary{Path: execPath, Version: ver}, nil
 }
 
-func download(ctx context.Context, ver, dir string) (string, error) {
-	expectedVersion, err := version.NewVersion(ver)
+// linkTerraformToTofu serves legacy pre-run scripts that call terraform; binDir comes first on their PATH.
+func linkTerraformToTofu(binDir string) error {
+	err := os.Symlink(tofuBinaryName, filepath.Join(binDir, product.Terraform.BinaryName()))
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return err
+}
+
+// parseTerraformVersion returns the constraints a binary must satisfy, and the version itself when terraformVersion is
+// an exact one. Only an exact version selects Terraform 1.5.5 or older.
+func parseTerraformVersion(terraformVersion string) (*version.Version, version.Constraints, error) {
+	if exact, err := version.NewVersion(terraformVersion); err == nil {
+		constraints, err := version.NewConstraint(exact.Original())
+		return exact, constraints, err
+	}
+	constraints, err := version.NewConstraint(terraformVersion)
 	if err != nil {
-		return "", err
+		return nil, nil, fmt.Errorf("terraformVersion %q is neither a version nor a version constraint", terraformVersion)
 	}
-	if expectedVersion.GreaterThan(lastTerraformVersion) {
-		return tofuBinaryName, downloadTofu(ctx, ver, dir)
+	if allowsTerraform(constraints) {
+		return nil, nil, fmt.Errorf("terraformVersion %q allows Terraform 1.5.5 or older; a constraint selects OpenTofu only, so give Terraform as an exact version", terraformVersion)
 	}
+	return nil, constraints, nil
+}
+
+// allowsTerraform probes the versions around each bound of the constraints, where the oldest allowed version lies.
+func allowsTerraform(constraints version.Constraints) bool {
+	probes := []*version.Version{version.Must(version.NewVersion("0.0.0")), lastTerraformVersion}
+	for _, c := range constraints {
+		_, bound, _ := splitConstraint(c.String())
+		if v, err := version.NewVersion(bound); err == nil {
+			segments := v.Segments()
+			next := version.Must(version.NewVersion(fmt.Sprintf("%d.%d.%d", segments[0], segments[1], segments[2]+1)))
+			probes = append(probes, v, next)
+		}
+	}
+	return slices.ContainsFunc(probes, func(v *version.Version) bool {
+		return !v.GreaterThan(lastTerraformVersion) && constraints.Check(v)
+	})
+}
+
+func splitConstraint(c string) (operator, bound string, ok bool) {
+	for i, r := range c {
+		if r >= '0' && r <= '9' {
+			return c[:i], c[i:], true
+		}
+	}
+	return c, "", false
+}
+
+func newestMatching(versions []*version.Version, constraints version.Constraints) *version.Version {
+	var newest *version.Version
+	for _, v := range versions {
+		if constraints.Check(v) && (newest == nil || v.GreaterThan(newest)) {
+			newest = v
+		}
+	}
+	return newest
+}
+
+func downloadRelease(ctx context.Context, releases tofudl.Downloader, verConstraint, dir string) (string, *version.Version, error) {
+	exact, constraints, err := parseTerraformVersion(verConstraint)
+	if err != nil {
+		return "", nil, err
+	}
+	if exact != nil && !exact.GreaterThan(lastTerraformVersion) {
+		return downloadTerraform(ctx, exact, dir)
+	}
+	ver := exact
+	if ver == nil {
+		if ver, err = newestRelease(ctx, releases, constraints); err != nil {
+			return "", nil, err
+		}
+		slog.InfoContext(ctx, "resolved the tofu version constraint", "constraint", verConstraint, "version", ver.Original())
+	}
+	binary, err := releases.Download(ctx, tofudl.DownloadOptVersion(tofudl.Version(ver.Original())))
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, tofuBinaryName), binary, 0o700); err != nil {
+		return "", nil, err
+	}
+	return tofuBinaryName, ver, nil
+}
+
+func newestRelease(ctx context.Context, releases tofudl.Downloader, constraints version.Constraints) (*version.Version, error) {
+	stable, err := releases.ListVersions(ctx, tofudl.ListVersionOptMinimumStability(tofudl.StabilityStable))
+	if err != nil {
+		return nil, fmt.Errorf("list the OpenTofu releases: %w", err)
+	}
+	var versions []*version.Version
+	for _, release := range stable {
+		if v, err := version.NewVersion(string(release.ID)); err == nil {
+			versions = append(versions, v)
+		}
+	}
+	if v := newestMatching(versions, constraints); v != nil {
+		return v, nil
+	}
+	return nil, errors.New("no OpenTofu release satisfies it")
+}
+
+func downloadTerraform(ctx context.Context, ver *version.Version, dir string) (string, *version.Version, error) {
 	ev := &releases.ExactVersion{
 		Product:          product.Terraform,
-		Version:          expectedVersion,
+		Version:          ver,
 		InstallDir:       dir,
 		ArmoredPublicKey: hashicorpSecurityArmoredPublicKey,
 	}
 	if _, err := ev.Install(ctx); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return product.Terraform.BinaryName(), nil
-}
-
-func downloadTofu(ctx context.Context, ver, dir string) error {
-	dl, err := tofudl.New()
-	if err != nil {
-		return err
-	}
-	tofuBinary, err := dl.Download(ctx, tofudl.DownloadOptVersion(tofudl.Version(ver)))
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(dir, tofuBinaryName), tofuBinary, 0o700); err != nil { //nolint:gosec // the tofu binary must be executable.
-		return err
-	}
-	// Legacy pre-run scripts call terraform; the relative target survives the rename of dir.
-	return os.Symlink(tofuBinaryName, filepath.Join(dir, product.Terraform.BinaryName()))
+	return product.Terraform.BinaryName(), ver, nil
 }

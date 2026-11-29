@@ -38,7 +38,7 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 		assert.Equal(t, Config{
 			Uuid:       runnerUuid,
 			Dispatcher: Dispatcher{PollingInterval: xtime.Seconds(10), MaxConcurrentJobs: 20, Timeout: xtime.Minutes(60), KillGrace: xtime.Seconds(120)},
-			Tf:         defaultTf(runnerUuid),
+			Tf:         tf.Default(),
 		}, cfg)
 		assert.Equal(t, xtime.Minutes(5), cfg.Tf.InitTimeout)
 	})
@@ -49,7 +49,7 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 
 		cfg := loadTestdataFile(t, "runner-config-overridden-by-env.yml")
 
-		assert.Equal(t, tf.Config{CacheDir: cfg.defaultTfCacheDir(), InitTimeout: xtime.Minutes(1), InitRetries: 7, AbortGrace: xtime.Seconds(60)}, cfg.Tf)
+		assert.Equal(t, tf.Config{InitTimeout: xtime.Minutes(1), InitRetries: 7, AbortGrace: xtime.Seconds(60)}, cfg.Tf)
 		assert.Equal(t, RunnerTypes{RunnerTypeTf, RunnerTypeManual, RunnerTypeAll}, cfg.Dispatcher.ForTypes)
 	})
 
@@ -123,6 +123,18 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 		})
 	}
 
+	t.Run("tf.cacheDir is accepted with a warning", func(t *testing.T) {
+		var log bytes.Buffer
+		defaultLogger := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+		t.Cleanup(func() { slog.SetDefault(defaultLogger) })
+
+		_, err := Load(t.Context(), []byte("tf:\n  cacheDir: /tmp/tfcache\n"))
+
+		require.NoError(t, err)
+		assert.Contains(t, log.String(), `level=WARN msg="tf.cacheDir has no effect`)
+	})
+
 	t.Run("legacy tf timeoutMins is the dispatcher timeout", func(t *testing.T) {
 		cfg, err := Load(t.Context(), []byte("runnerUuid: "+runnerUuid.String()+"\ntimeoutMins: 30\n"))
 		require.NoError(t, err)
@@ -155,7 +167,7 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 			Meshstack:  newMeshstack("http://localhost:8304", "", ""),
 			Crypto:     crypto.Crypto{PrivateKeys: crypto.PrivateKeys{parsedPrivateKey(t)}},
 			Dispatcher: defaultDispatcher(),
-			Tf:         defaultTf(runnerUuid),
+			Tf:         tf.Default(),
 		}, cfg)
 	})
 
@@ -309,12 +321,6 @@ func ensureCleanRunnerEnv(t *testing.T) {
 			require.NoError(t, os.Unsetenv(key))
 		}
 	}
-}
-
-func defaultTf(runnerUuid uuid.UUID) tf.Config {
-	cfg := tf.Default()
-	cfg.CacheDir = (&Config{Uuid: runnerUuid}).defaultTfCacheDir()
-	return cfg
 }
 
 func newMeshstack(endpointUrl, clientId, clientSecret string) (meshstack Meshstack) {

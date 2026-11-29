@@ -51,16 +51,15 @@ func Deploy(t *testing.T, s Suite, c Case) Deployment {
 	t.Cleanup(func() { d.destroyUnlessKept(t) })
 	d.Bootstrap.Apply(t, runnerResource, runnerKeyResource)
 	d.Runner = runnerproc.Start(t, runnerproc.Config{
-		Options:    c.Runner,
-		Binary:     s.RunnerBinary,
-		Dir:        s.WorkDir(t, "runner"),
-		Uuid:       d.Bootstrap.Output[string](t, "runner_uuid"),
-		Endpoint:   s.Endpoint,
-		Workspace:  d.Name,
-		Key:        d.Bootstrap.Output[runnerproc.ApiKey](t, "runner_api_key"),
-		KeyPair:    keys,
-		CoverDir:   s.CoverDir,
-		TfCacheDir: s.TfCacheDir,
+		Options:   c.Runner,
+		Binary:    s.RunnerBinary,
+		Dir:       s.WorkDir(t, "runner"),
+		Uuid:      d.Bootstrap.Output[string](t, "runner_uuid"),
+		Endpoint:  s.Endpoint,
+		Workspace: d.Name,
+		Key:       d.Bootstrap.Output[runnerproc.ApiKey](t, "runner_api_key"),
+		KeyPair:   keys,
+		CoverDir:  s.CoverDir,
 	})
 	if c.WithoutBuildingBlock {
 		return d

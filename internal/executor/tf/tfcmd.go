@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,6 +57,7 @@ type GenericCmd struct {
 	useWorkspaces        bool
 	keycloakWifTokenFile string
 	bin                  Binaries
+	binary               Binary
 	reporter             *executor.Reporter
 	steps                tfSteps
 }
@@ -521,7 +523,7 @@ func (tfcmd *GenericCmd) runPreRunScript(extraEnv map[string]string) (userMessag
 	result, err := RunScript(tfcmd.ctx, ScriptParams{
 		Name:            "pre-run",
 		Script:          *preRunScript,
-		TerraformBinDir: path.Join(tfcmd.bin.dir, tfcmd.tfVersion()),
+		TerraformBinDir: filepath.Dir(tfcmd.binary.Path),
 		RunMode:         string(tfcmd.run.behavior),
 		WorkDir:         tfcmd.moduleDir,
 		RunJson:         tfcmd.run.Json,

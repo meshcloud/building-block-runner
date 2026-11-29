@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/meshcloud/meshstack-cli/client/http"
@@ -117,7 +116,6 @@ func testdataDir(t *testing.T, dir string) fs.FS {
 
 func setUpSuite(ctx context.Context, dir string) (s harness.Suite, err error) {
 	s.Keep = os.Getenv(envKeep) == envOn
-	s.TfCacheDir = filepath.Join(dir, "tfcache")
 	if s.Endpoint, err = loopbackEndpoint(ctx); err != nil {
 		return s, err
 	}
@@ -134,11 +132,7 @@ func setUpSuite(ctx context.Context, dir string) (s harness.Suite, err error) {
 	if s.TofuVersion, err = newestStableTofu(ctx); err != nil {
 		return s, err
 	}
-	if s.Tofu, err = tf.NewBinaries(filepath.Join(s.TfCacheDir, "bin"), time.Minute); err != nil {
-		return s, err
-	}
-	// Installs tofu once for the harness and for every runner, which share the cache dir.
-	if _, err = s.Tofu.GetTF(ctx, dir, s.TofuVersion); err != nil {
+	if s.Tofu, err = tf.NewBinaries(); err != nil {
 		return s, err
 	}
 	s.TofuCliConfig, err = devOverrideProvider(ctx, dir)

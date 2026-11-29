@@ -92,11 +92,16 @@ These keys apply to a runner that executes OpenTofu or Terraform runs: `building
 
 | Key | Environment variable | Default | Meaning |
 |---|---|---|---|
-| `tf.cacheDir` | `RUNNER_TF_CACHE_DIR` | below the temp dir | Holds the installed tofu and terraform versions |
+| `tf.cacheDir` | `RUNNER_TF_CACHE_DIR` | | Has no effect and will be removed |
 | `tf.initTimeout` | `RUNNER_TF_INIT_TIMEOUT` | `5m` | One deadline for the clone, the install, `tofu init` and the workspace selection |
 | `tf.initRetries` | `RUNNER_TF_INIT_RETRIES` | `3` | Retries of a clone after a network failure and of each registry request and provider download |
 | `tf.abortGrace` | `RUNNER_TF_ABORT_GRACE` | `60s` | Time tofu gets after an abort to save its state |
 | `tf.insecureHostKeys` | `RUNNER_TF_INSECURE_HOST_KEYS` | `false` | Skips the SSH host key check of a git clone |
+
+The `terraformVersion` of a building block definition is an exact version, such as `1.11.0`, or for OpenTofu a version
+constraint, such as `~> 1.12`. The runner uses the `tofu` on its `PATH` when it satisfies the version or the
+constraint. Otherwise it downloads the exact version, or the newest OpenTofu release that fits the constraint, for the
+run. A constraint that allows Terraform 1.5.5 or older is an error, so give Terraform as an exact version.
 
 To clone from an SSH host that [`containers/known_hosts`](containers/known_hosts) does not list, mount your own file
 over `/app/known_hosts` of the tf image or point `SSH_KNOWN_HOSTS` to it. `tf.insecureHostKeys` is the last resort.

@@ -43,10 +43,6 @@ func (cfg *Config) RunnerDir() string {
 	return filepath.Join(os.TempDir(), "bb-runner-"+cfg.Uuid.String())
 }
 
-func (cfg *Config) defaultTfCacheDir() string {
-	return filepath.Join(cfg.RunnerDir(), "tfcache")
-}
-
 func FileFromEnv() string {
 	return cmp.Or(os.Getenv("RUNNER_CONFIG_FILE"), os.Getenv("RUNCONTROLLER_CONFIG_FILE"), "runner-config.yml")
 }
@@ -92,7 +88,9 @@ func Load(ctx context.Context, data []byte) (Config, error) {
 	} else {
 		wif.TokenLifetime = cmp.Or(wif.TokenLifetime, xtime.Minutes(defaultKeycloakWifTokenLifetimeMinutes))
 	}
-	cfg.Tf.CacheDir = cmp.Or(cfg.Tf.CacheDir, cfg.defaultTfCacheDir())
+	if cfg.Tf.CacheDir != "" {
+		slog.WarnContext(ctx, "tf.cacheDir has no effect and will be removed, delete it from the config", "cacheDir", cfg.Tf.CacheDir)
+	}
 	if added, err := cfg.Crypto.AddImplicitPrivateKeyFile(); err != nil {
 		return Config{}, err
 	} else if added {

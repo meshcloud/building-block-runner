@@ -16,7 +16,10 @@ import (
 	"github.com/meshcloud/building-block-runner/v2/internal/testacc/toxiproxy"
 )
 
-const blockedLongerThanKeepalive = 75 * time.Second
+const (
+	blockedLongerThanKeepalive = 75 * time.Second
+	creatingSleep              = "terraform_data.sleep: Creating..."
+)
 
 func TestAccSleep(t *testing.T) {
 	t.Parallel()
@@ -43,7 +46,10 @@ func TestAccSleep(t *testing.T) {
 
 		d := harness.Deploy(t, s, sleepCase(t, runnerproc.Options{ForType: "tf"}, map[string]any{"sleep_seconds": 600, "wait_for_completion": false}))
 
-		runUuid := d.Runner.Records.AwaitRunInStep(t, stepExecuteTf)
+		// An interrupt that comes before tofu handles SIGINT kills tofu without the line awaited below.
+		runUuid := d.Runner.Records.Await(t, "of a run that it creates the resource", func(r runnerproc.Record) bool {
+			return r.Attr("step") == stepExecuteTf && strings.Contains(r.Attr("msg"), creatingSleep)
+		}).Attr("run")
 		d.AbortRun(t, runUuid)
 		d.AwaitBuildingBlock(t, client.BuildingBlockActionReviewAbortedRun)
 		runnerproc.AssertRecord(t, d.Runner.Records.OfRun(t, runUuid), "of the run that it sends ABORTED", sendsFinalStatus(aborted))
@@ -54,10 +60,11 @@ func TestAccSleep(t *testing.T) {
 		_, err = block.TriggerRun(t.Context())
 		require.NoError(t, err)
 		creating := d.Runner.Records.Await(t, "of the next run that it got the state lock and creates the resource", func(r runnerproc.Record) bool {
-			return r.Attr("run") != runUuid && r.Attr("step") == stepExecuteTf && strings.Contains(r.Attr("msg"), "terraform_data.sleep: Creating...")
+			return r.Attr("run") != runUuid && r.Attr("step") == stepExecuteTf && strings.Contains(r.Attr("msg"), creatingSleep)
 		})
+		// From tofu 1.13.11 on, apply no longer prints "Interrupt received".
 		d.Runner.Records.Await(t, "of tofu that it got the interrupt of the aborted run", func(r runnerproc.Record) bool {
-			return r.Attr("run") == runUuid && r.Attr("step") == stepExecuteTf && strings.Contains(r.Attr("msg"), "Interrupt received")
+			return r.Attr("run") == runUuid && r.Attr("step") == stepExecuteTf && strings.Contains(r.Attr("msg"), "Stopping operation...")
 		})
 		d.AbortRun(t, creating.Attr("run"))
 		d.AwaitBuildingBlock(t, client.BuildingBlockActionReviewAbortedRun)

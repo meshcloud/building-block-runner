@@ -2,11 +2,16 @@
 
 ## Mandatory
 
-- **Always write or extend tests** for any behaviour you add or modify — not as a follow-up, but alongside the implementation.
+- **Acceptance tests first.** `internal/testacc` and the terraform provider's suite run real runs. Cover a change there
+  when a run can show it, in the same pull request.
+- **Write a unit test only for logic with real branches that a run cannot reach reliably**, such as type mapping, config
+  precedence and exit codes. A change does not need a new test of its own.
+- **Never write a trivial unit test.** It restates the code and fails only when someone changes that code on purpose.
+  Examples: a table of URLs for a function that calls `strings.TrimSpace` and `JoinPath`, a test of a one-line helper, or
+  a new `_test.go` file whose only job is to cover the line you just changed. When neither kind of test fits, add none
+  and say so in the pull request.
 - Test naming: `Test_<Condition>_<ExpectedOutcome>` (e.g. `Test_PlanSucceeded_ArtifactInStatusUpdate`).
 - **Test observable outcomes, not implementation details.** Assert on externally visible results (e.g. HTTP request bodies sent, status update payloads, files written) rather than on internal function call sequences or private state. Avoid mocking just to verify that a method was called; verify the effect instead.
-- **Acceptance tests first.** `internal/testacc` and the terraform provider's suite run real runs. A unit test pins only what
-  they cannot reach reliably, such as type mapping, config precedence and exit codes.
 - A test that starts a run process starts the test binary. Its `TestMain` acts as the run with a fake executor when
   `RUNNER_RUN_JSON` is set, as in `internal/dispatcher/process`.
 

@@ -65,7 +65,7 @@ defaults apply, because 0 deletes a finished Job at once.
 
 ## Companion Files
 
-- `testing.md` — Write or adapt tests when adding or changing any Go code. It covers test structure, libraries in use, and how to run tests.
+- `testing.md` — Read before you add or change a test. It says which changes need a test and which never do, and covers test structure, libraries in use, and how to run tests.
 
 ## Mandatory Steps After Every Change
 

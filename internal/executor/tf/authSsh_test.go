@@ -1,13 +1,50 @@
 package tf
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 )
+
+func Test_SshKeys_NormalizesPrivateKey(t *testing.T) {
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKey(privateKey, "")
+	require.NoError(t, err)
+	key := string(pem.EncodeToMemory(block))
+
+	for name, test := range map[string]struct {
+		stored   string
+		expected string
+	}{
+		"clean":               {stored: key, expected: key},
+		"crlf":                {stored: strings.ReplaceAll(key, "\n", "\r\n"), expected: key},
+		"leading blank line":  {stored: "\n" + key, expected: key},
+		"no trailing newline": {stored: strings.TrimSuffix(key, "\n"), expected: key},
+		"not pem, kept as is": {stored: "not a key", expected: "not a key\n"},
+		"after ec parameters": {stored: "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n" + key, expected: key},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			var cfg sshConfig
+
+			require.NoError(t, writeSshKeys(dir, &client.MeshBuildingBlockRunTerraformImplementation{SshPrivateKey: new(test.stored)}, &cfg))
+
+			written, err := os.ReadFile(cfg.IdentityFile)
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, string(written))
+		})
+	}
+}
 
 func Test_SshConfig_QuotesPathsAndEscapesTokens(t *testing.T) {
 	for name, test := range map[string]struct {

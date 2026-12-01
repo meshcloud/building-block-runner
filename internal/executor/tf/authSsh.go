@@ -3,6 +3,7 @@ package tf
 import (
 	"bytes"
 	_ "embed"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
@@ -48,7 +49,7 @@ func writeSshDir(dir string, repository *client.MeshBuildingBlockRunTerraformImp
 
 func writeSshKeys(dir string, repository *client.MeshBuildingBlockRunTerraformImplementation, cfg *sshConfig) error {
 	cfg.IdentityFile = filepath.Join(dir, sshPrivateKeyFile)
-	if err := os.WriteFile(cfg.IdentityFile, []byte(withTrailingNewline(*repository.SshPrivateKey)), 0o600); err != nil {
+	if err := os.WriteFile(cfg.IdentityFile, normalizedPrivateKey(*repository.SshPrivateKey), 0o600); err != nil {
 		return err
 	}
 	if knownHost := repository.KnownHost; knownHost != nil {
@@ -93,6 +94,17 @@ func sshConfigQuote(arg string) (string, error) {
 		return `"` + arg + `"`, nil
 	}
 	return arg, nil
+}
+
+// normalizedPrivateKey re-encodes a PEM key, because ssh rejects an OpenSSH key with CRLF line endings
+// or with text before its BEGIN line. It skips other blocks, such as the EC PARAMETERS before an EC key.
+func normalizedPrivateKey(key string) []byte {
+	for block, rest := pem.Decode([]byte(key)); block != nil; block, rest = pem.Decode(rest) {
+		if strings.HasSuffix(block.Type, "PRIVATE KEY") {
+			return pem.EncodeToMemory(block)
+		}
+	}
+	return []byte(withTrailingNewline(key))
 }
 
 func withTrailingNewline(s string) string {

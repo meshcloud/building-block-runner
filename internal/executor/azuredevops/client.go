@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/meshcloud/meshstack-cli/client/http"
@@ -26,7 +27,7 @@ type azureDevOps struct {
 
 func newAzureDevOps(implementation client.MeshBuildingBlockRunAzureDevopsImplementation) (azureDevOps, error) {
 	var baseUrl xurl.URL
-	if err := baseUrl.UnmarshalText([]byte(implementation.AzureDevOpsBaseUrl)); err != nil {
+	if err := baseUrl.UnmarshalText([]byte(strings.TrimSpace(implementation.AzureDevOpsBaseUrl))); err != nil {
 		return azureDevOps{}, fmt.Errorf("the Azure DevOps base URL %q: %w", implementation.AzureDevOpsBaseUrl, err)
 	}
 	project := baseUrl.JoinPath(url.PathEscape(implementation.Organization), url.PathEscape(implementation.Project))

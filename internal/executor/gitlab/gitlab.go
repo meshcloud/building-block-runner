@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/meshcloud/meshstack-cli/client/http"
@@ -77,7 +78,7 @@ func triggerPipeline(ctx context.Context, step *executor.Step, run executor.Run,
 
 func triggerUrl(implementation client.MeshBuildingBlockRunGitlabImplementation) (*url.URL, error) {
 	var base xurl.URL
-	if err := base.UnmarshalText([]byte(implementation.GitlabBaseUrl)); err != nil {
+	if err := base.UnmarshalText([]byte(strings.TrimSpace(implementation.GitlabBaseUrl))); err != nil {
 		return nil, fmt.Errorf("GitLab base URL %q: %w", implementation.GitlabBaseUrl, err)
 	}
 	return base.JoinPath("api", "v4", "projects", url.PathEscape(implementation.ProjectId), "trigger", "pipeline"), nil

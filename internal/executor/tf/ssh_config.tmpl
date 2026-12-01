@@ -3,6 +3,8 @@ Host *
   ServerAliveInterval 15
   ServerAliveCountMax 4
 {{- with .IdentityFile }}
+{{- /* for a repository URL without a user, as GitHub, GitLab and Bitbucket expect */}}
+  User git
   IdentityFile {{ quote . }}
   IdentitiesOnly yes
 {{- end }}

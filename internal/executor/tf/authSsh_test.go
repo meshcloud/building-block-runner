@@ -53,12 +53,12 @@ func Test_SshConfig_QuotesPathsAndEscapesTokens(t *testing.T) {
 	}{
 		"known hosts": {
 			cfg: sshConfig{IdentityFile: "/run dir/ssh/private_key", KnownHostsFiles: []string{"/run dir/ssh/known_hosts", "/home/100%/known_hosts"}},
-			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  IdentityFile \"/run dir/ssh/private_key\"\n  IdentitiesOnly yes\n" +
+			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  User git\n  IdentityFile \"/run dir/ssh/private_key\"\n  IdentitiesOnly yes\n" +
 				"  UserKnownHostsFile \"/run dir/ssh/known_hosts\" /home/100%%/known_hosts\n  StrictHostKeyChecking yes\n",
 		},
 		"no known hosts": {
 			cfg:      sshConfig{IdentityFile: "/ssh/private_key"},
-			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  IdentityFile /ssh/private_key\n  IdentitiesOnly yes\n  UserKnownHostsFile none\n  StrictHostKeyChecking yes\n",
+			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  User git\n  IdentityFile /ssh/private_key\n  IdentitiesOnly yes\n  UserKnownHostsFile none\n  StrictHostKeyChecking yes\n",
 		},
 		"no key": {
 			cfg:      sshConfig{KnownHostsFiles: []string{"/etc/ssh/ssh_known_hosts"}},
@@ -66,7 +66,7 @@ func Test_SshConfig_QuotesPathsAndEscapesTokens(t *testing.T) {
 		},
 		"insecure": {
 			cfg:      sshConfig{IdentityFile: "/ssh/private_key", KnownHostsFiles: []string{"/ssh/known_hosts"}, Insecure: true},
-			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  IdentityFile /ssh/private_key\n  IdentitiesOnly yes\n  UserKnownHostsFile /dev/null\n  StrictHostKeyChecking no\n",
+			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  User git\n  IdentityFile /ssh/private_key\n  IdentitiesOnly yes\n  UserKnownHostsFile /dev/null\n  StrictHostKeyChecking no\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

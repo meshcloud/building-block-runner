@@ -109,7 +109,10 @@ func (c Client) create(ctx context.Context) (id string, err error) {
 		return "", err
 	}
 	_, id, _ = strings.CutLast(location, "/")
-	return id, c.admin.grantManageClients(ctx, id)
+	if err = c.admin.grantManageClients(ctx, id); err != nil {
+		return "", err
+	}
+	return id, c.admin.addAdminApiScope(ctx, id)
 }
 
 func DecodeClaims(t *testing.T, token string) map[string]any {

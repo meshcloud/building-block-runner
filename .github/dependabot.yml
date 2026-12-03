@@ -48,7 +48,9 @@ updates:
       prefix: build
 
   - package-ecosystem: docker
-    directory: /containers
+    directories:
+      - /containers
+      - /containers/cache
     schedule:
       interval: weekly
     cooldown:

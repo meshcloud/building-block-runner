@@ -55,7 +55,10 @@ type GenericCmd struct {
 	source               GitSource
 	moduleDir            string
 	useWorkspaces        bool
+	meshStackBackend     bool
+	initialized          bool
 	keycloakWifTokenFile string
+	nixTools             nixTools
 	bin                  Binaries
 	binary               Binary
 	reporter             *executor.Reporter
@@ -99,6 +102,7 @@ func (tfcmd *GenericCmd) init(ctx context.Context, tf Facade) error {
 				return err
 			}
 			tfcmd.useWorkspaces = false // the http backend has no workspaces
+			tfcmd.meshStackBackend = true
 		}
 	}
 	return timedOut(ctx, "tf init", tf.Init(ctx, tfexec.Upgrade(true)))
@@ -178,11 +182,11 @@ func (tfcmd *GenericCmd) deleteWorkspaceIfNeeded(tf Facade) {
 }
 
 func (tfcmd *GenericCmd) detectBackend() (bool, error) {
-	found, file, diags := FindBackendConfig(os.DirFS(tfcmd.moduleDir))
+	backend, found, diags := FindBackendConfig(os.DirFS(tfcmd.moduleDir))
 	if diags.HasErrors() {
 		return false, fmt.Errorf("errors while detecting backend config: %w", diags)
 	} else if found {
-		tfcmd.steps.initTf.Logf("Using the backend configured in %s.", file)
+		tfcmd.steps.initTf.Logf("Using the backend configured in %s.", backend.File)
 	}
 	return found, nil
 }
@@ -511,9 +515,13 @@ func extractContentFromDataUrl(dataUrl string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(data)
 }
 
-func (tfcmd *GenericCmd) runPreRunScript(extraEnv map[string]string) (userMessage string, err error) {
+func (tfcmd *GenericCmd) hasPreRunScript() bool {
 	preRunScript := tfcmd.run.terraform().PreRunScript
-	if preRunScript == nil || strings.TrimSpace(*preRunScript) == "" {
+	return preRunScript != nil && strings.TrimSpace(*preRunScript) != ""
+}
+
+func (tfcmd *GenericCmd) runPreRunScript(extraEnv map[string]string) (userMessage string, err error) {
+	if !tfcmd.hasPreRunScript() {
 		tfcmd.steps.preRunScript.Logf("No pre-run script configured, skipping.")
 		return "", nil
 	}
@@ -522,7 +530,7 @@ func (tfcmd *GenericCmd) runPreRunScript(extraEnv map[string]string) (userMessag
 
 	result, err := RunScript(tfcmd.ctx, ScriptParams{
 		Name:            "pre-run",
-		Script:          *preRunScript,
+		Script:          *tfcmd.run.terraform().PreRunScript,
 		TerraformBinDir: filepath.Dir(tfcmd.binary.Path),
 		RunMode:         string(tfcmd.run.behavior),
 		WorkDir:         tfcmd.moduleDir,

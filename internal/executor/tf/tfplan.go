@@ -19,6 +19,7 @@ func (tfcmd *PlanCommand) execute() error {
 	var tfEnv map[string]string
 	prepare, cancelPreparation := tfcmd.preparePhases(&tf, &tfEnv)
 	defer cancelPreparation()
+	defer func() { tfcmd.writeUsage(tf) }()
 	return tfcmd.runPhases(append(prepare,
 		phase{tfcmd.steps.execute, func() error { return tfcmd.plan(tf) }},
 	)...)

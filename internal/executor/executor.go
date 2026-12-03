@@ -19,6 +19,8 @@ const (
 	EnvRunJson    = "RUNNER_RUN_JSON"
 	EnvConfig     = "RUNNER_CONFIG"
 	EnvRunnerUuid = "RUNNER_UUID"
+	// EnvUsageFile names the file a tf run writes its usage record to; the run writes none without it.
+	EnvUsageFile = "RUNNER_USAGE_FILE"
 )
 
 var userAgent = http.UserAgent{GitHubRepo: "meshcloud/building-block-runner", Version: build.Version}

@@ -125,6 +125,10 @@ These keys apply to the `run-controller` only.
 | `k8s.jobTtl` | `RUNNER_K8S_JOB_TTL` | `60m` | Time a finished Job stays |
 | `k8s.jobSpecTemplates.<type>` |  |  | A Job template per runner type. `ALL` merges onto the built-in template and each type onto `ALL` |
 
+The Role of the run-controller needs `get`, `list` and `watch` on `pods` in `k8s.namespace` for the usage metrics of tf
+runs. Without `list` and `watch` it warns once and serves none of them, and it checks the access again every 10 minutes,
+so a changed Role takes effect without a restart.
+
 ### Logs and Health
 
 The runner logs at the level in `RUNNER_LOG_LEVEL`: `debug`, `info` (default), `warn` or `error`, and in the
@@ -134,6 +138,20 @@ tofu output of the customer, is logged at `debug` only.
 
 The runner serves `/healthz` for liveness probes and `/metrics` on the port in `metrics.port` or `RUNNER_METRICS_PORT`,
 or in `PORT` when neither is set, and serves neither endpoint without a port. Every image sets `RUNNER_METRICS_PORT=2112`.
+
+The run-controller also counts what its tf runs use. Each run writes a usage record to the termination message of its
+container, and the run-controller reads it from the pod:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `building_block_runner_tf_runs_total` | `mode`, `result`, `pre_run_script`, `workspace`, `backend` | Finished tf runs. `backend` is `meshstack`, `none` or the type of the backend block |
+| `building_block_runner_tf_provider_runs_total` | `provider`, `version` | Finished tf runs per provider in their lock file. Beyond 200 pairs, both labels are `other` |
+| `building_block_runner_tf_tool_runs_total` | `tool`, `source` | Finished tf runs per Nix package they used. `source` is `wrapper` for a CLI of the image that the run called, and `profile` for a package that the run added with `nix profile add`. Beyond 100 pairs, both labels are `other` |
+| `building_block_runner_tf_state_size_bytes` | `main_provider` | State size after an apply or a plan |
+| `building_block_runner_tf_state_resources` | `main_provider` | Managed resource instances in the state after an apply or a plan |
+
+`main_provider` is the provider with the most managed resource instances, leaving out the built-in `terraform` provider
+of `terraform_data`. It is `none` for a state without such instances, and `other` beyond 50 providers. A provider of the OpenTofu or Terraform registry drops its host, as in `hashicorp/aws`.
 
 ## Development
 

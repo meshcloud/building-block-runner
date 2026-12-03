@@ -10,6 +10,9 @@ import (
 	"github.com/meshcloud/meshstack-cli/client/types/xurl"
 )
 
+// adminApiScope is a client scope of Keycloak 26.8 and later, whose Admin API refuses a token without it.
+const adminApiScope = "kc-admin-api"
+
 type admin struct {
 	url      string
 	username string
@@ -35,6 +38,23 @@ func (a admin) grantManageClients(ctx context.Context, clientUuid string) error 
 	}
 	_, err := a.request(ctx, http.MethodPost, "/users/"+serviceAccount.Id+"/role-mappings/clients/"+realmManagement[0].Id, []any{manageClients}, nil)
 	return err
+}
+
+func (a admin) addAdminApiScope(ctx context.Context, clientUuid string) error {
+	var scopes []struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if _, err := a.request(ctx, http.MethodGet, "/client-scopes", nil, &scopes); err != nil {
+		return err
+	}
+	for _, scope := range scopes {
+		if scope.Name == adminApiScope {
+			_, err := a.request(ctx, http.MethodPut, "/clients/"+clientUuid+"/default-client-scopes/"+scope.Id, nil, nil)
+			return err
+		}
+	}
+	return nil
 }
 
 // request logs in for each request, as an admin token of the master realm lives for a minute only.

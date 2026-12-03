@@ -58,6 +58,7 @@ type GenericCmd struct {
 	meshStackBackend     bool
 	initialized          bool
 	keycloakWifTokenFile string
+	nixTools             nixTools
 	bin                  Binaries
 	binary               Binary
 	reporter             *executor.Reporter

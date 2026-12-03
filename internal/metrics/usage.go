@@ -16,6 +16,8 @@ const (
 	labelWorkspace    = "workspace"
 	labelBackend      = "backend"
 	labelMainProvider = "main_provider"
+	labelTool         = "tool"
+	labelSource       = "source"
 
 	// labelOther replaces the label values beyond a cap, so that rare providers cannot grow the series without bound.
 	labelOther = "other"
@@ -23,6 +25,7 @@ const (
 
 	maxProviderVersions = 200
 	maxMainProviders    = 50
+	maxTools            = 100
 )
 
 var (
@@ -34,6 +37,10 @@ var (
 		Name: metricPrefix + "tf_provider_runs_total",
 		Help: "Total number of finished tf runs per provider and version in their lock file",
 	}, []string{labelProvider, labelVersion})
+	tfToolRuns = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: metricPrefix + "tf_tool_runs_total",
+		Help: "Total number of finished tf runs per Nix tool they used",
+	}, []string{labelTool, labelSource})
 	tfStateSize = factory.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    metricPrefix + "tf_state_size_bytes",
 		Help:    "Size of the state of finished tf runs, by the provider with the most managed resources",
@@ -49,6 +56,7 @@ var (
 var (
 	providerVersions = labelCap{max: maxProviderVersions}
 	mainProviders    = labelCap{max: maxMainProviders}
+	tools            = labelCap{max: maxTools}
 )
 
 func ObserveUsage(record usage.Record, result string) {
@@ -58,6 +66,13 @@ func ObserveUsage(record usage.Record, result string) {
 			tfProviderRuns.WithLabelValues(provider, version).Inc()
 		} else {
 			tfProviderRuns.WithLabelValues(labelOther, labelOther).Inc()
+		}
+	}
+	for _, tool := range record.Tools {
+		if tools.admit(tool.Name + "@" + tool.Source) {
+			tfToolRuns.WithLabelValues(tool.Name, tool.Source).Inc()
+		} else {
+			tfToolRuns.WithLabelValues(labelOther, labelOther).Inc()
 		}
 	}
 	if record.State == nil {

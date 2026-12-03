@@ -62,3 +62,21 @@ func Test_ProviderName_DropsOnlyTheDefaultRegistries(t *testing.T) {
 	assert.Equal(t, "hashicorp/aws", ProviderName("registry.terraform.io/hashicorp/aws"))
 	assert.Equal(t, "example.com/acme/custom", ProviderName("example.com/acme/custom"))
 }
+
+func Test_Encode_TooManyTools_DropsTheLastToolsFirst(t *testing.T) {
+	tools := make([]Tool, 0, 200)
+	for i := range 200 {
+		tools = append(tools, Tool{Name: fmt.Sprintf("tool-%03d", i), Source: ToolSourceProfile})
+	}
+	record := Record{Mode: "apply", Backend: BackendNone, Providers: map[string]string{"hashicorp/aws": "6.0.0"}, Tools: tools}
+
+	encoded, err := record.Encode()
+
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(encoded), MaxBytes)
+	parsed, err := Parse(string(encoded))
+	require.NoError(t, err)
+	assert.True(t, parsed.Truncated)
+	assert.Equal(t, record.Providers, parsed.Providers)
+	assert.Equal(t, tools[:len(parsed.Tools)], parsed.Tools)
+}

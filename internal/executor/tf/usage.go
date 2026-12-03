@@ -50,6 +50,7 @@ func (tfcmd *GenericCmd) usageRecord(tf Facade) usage.Record {
 		PreRunScript: tfcmd.hasPreRunScript(),
 		Workspace:    tfcmd.useWorkspaces,
 		Backend:      tfcmd.backendType(),
+		Tools:        tfcmd.nixTools.used(tfcmd.ctx),
 	}
 	if !tfcmd.initialized {
 		return record

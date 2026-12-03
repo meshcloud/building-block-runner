@@ -146,6 +146,7 @@ container, and the run-controller reads it from the pod:
 |---|---|---|
 | `building_block_runner_tf_runs_total` | `mode`, `result`, `pre_run_script`, `workspace`, `backend` | Finished tf runs. `backend` is `meshstack`, `none` or the type of the backend block |
 | `building_block_runner_tf_provider_runs_total` | `provider`, `version` | Finished tf runs per provider in their lock file. Beyond 200 pairs, both labels are `other` |
+| `building_block_runner_tf_tool_runs_total` | `tool`, `source` | Finished tf runs per Nix package they used. `source` is `wrapper` for a CLI of the image that the run called, and `profile` for a package that the run added with `nix profile add`. Beyond 100 pairs, both labels are `other` |
 | `building_block_runner_tf_state_size_bytes` | `main_provider` | State size after an apply or a plan |
 | `building_block_runner_tf_state_resources` | `main_provider` | Managed resource instances in the state after an apply or a plan |
 

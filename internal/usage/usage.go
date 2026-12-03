@@ -21,6 +21,13 @@ const (
 	BackendUnknown   = "unknown"
 )
 
+const (
+	// ToolSourceWrapper is a program of the image's lazy wrappers whose package the run fetched.
+	ToolSourceWrapper = "wrapper"
+	// ToolSourceProfile is a package that the run added to the Nix profile.
+	ToolSourceProfile = "profile"
+)
+
 type Record struct {
 	Mode         string `json:"mode"`
 	PreRunScript bool   `json:"preRunScript"`
@@ -29,8 +36,14 @@ type Record struct {
 	// Providers maps the provider names of the lock file to their versions.
 	Providers map[string]string `json:"providers,omitempty"`
 	State     *State            `json:"state,omitzero"`
-	// Truncated is set when providers were dropped to fit MaxBytes.
+	Tools     []Tool            `json:"tools,omitempty"`
+	// Truncated is set when providers or tools were dropped to fit MaxBytes.
 	Truncated bool `json:"truncated,omitzero"`
+}
+
+type Tool struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
 }
 
 type State struct {
@@ -39,21 +52,27 @@ type State struct {
 	MainProvider string `json:"mainProvider,omitempty"`
 }
 
-// Encode drops the providers that sort last until the record fits MaxBytes.
+// Encode drops the last tool or the provider that sorts last, from the longer of both lists, until the record fits
+// MaxBytes.
 func (r Record) Encode() ([]byte, error) {
 	fitted := r
 	fitted.Providers = maps.Clone(r.Providers)
+	fitted.Tools = slices.Clone(r.Tools)
 	names := slices.Sorted(maps.Keys(fitted.Providers))
 	for {
 		encoded, err := json.Marshal(fitted, json.Deterministic(true))
 		if err != nil || len(encoded) <= MaxBytes {
 			return encoded, err
 		}
-		if len(names) == 0 {
-			return nil, fmt.Errorf("the usage record has %d bytes without providers, more than %d", len(encoded), MaxBytes)
+		switch {
+		case len(names) == 0 && len(fitted.Tools) == 0:
+			return nil, fmt.Errorf("the usage record has %d bytes without providers and tools, more than %d", len(encoded), MaxBytes)
+		case len(fitted.Tools) > len(names):
+			fitted.Tools = fitted.Tools[:len(fitted.Tools)-1]
+		default:
+			delete(fitted.Providers, names[len(names)-1])
+			names = names[:len(names)-1]
 		}
-		delete(fitted.Providers, names[len(names)-1])
-		names = names[:len(names)-1]
 		fitted.Truncated = true
 	}
 }

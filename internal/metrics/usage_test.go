@@ -60,12 +60,14 @@ func Test_ObserveUsage_OfANoopRun_ExposesItsSeries(t *testing.T) {
 	tfProviderRuns.Reset()
 	tfStateSize.Reset()
 	tfStateResources.Reset()
+	tfToolRuns.Reset()
 
 	ObserveUsage(usage.Record{
 		Mode:      "apply",
 		Backend:   usage.BackendMeshStack,
 		Providers: map[string]string{"hashicorp/external": "2.3.5"},
 		State:     &usage.State{Bytes: 180},
+		Tools:     []usage.Tool{{Name: "awscli2", Source: usage.ToolSourceWrapper}, {Name: "jq", Source: usage.ToolSourceProfile}},
 	}, ResultSucceeded)
 	ObserveUsage(usage.Record{Mode: "destroy", Workspace: true, Backend: "s3"}, ResultFailed)
 
@@ -74,6 +76,10 @@ func Test_ObserveUsage_OfANoopRun_ExposesItsSeries(t *testing.T) {
 		`backend="s3",mode="destroy",pre_run_script="false",result="failed",workspace="true"`:          1,
 	}, counterValues(t, "building_block_runner_tf_runs_total"))
 	assert.Equal(t, map[string]float64{`provider="hashicorp/external",version="2.3.5"`: 1}, counterValues(t, "building_block_runner_tf_provider_runs_total"))
+	assert.Equal(t, map[string]float64{
+		`source="profile",tool="jq"`:      1,
+		`source="wrapper",tool="awscli2"`: 1,
+	}, counterValues(t, "building_block_runner_tf_tool_runs_total"))
 	assert.Equal(t, map[string]uint64{labelNone: 1}, histogramCounts(t, "building_block_runner_tf_state_size_bytes"))
 	assert.Equal(t, map[string]uint64{labelNone: 1}, histogramCounts(t, "building_block_runner_tf_state_resources"))
 }

@@ -310,6 +310,11 @@ func (tfcmd *GenericCmd) buildTfEnv() (map[string]string, error) {
 	env := cleanSystemEnv()
 	maps.Copy(env, tfcmd.registryRetryEnv())
 	env["TF_HTTP_RETRY_MAX"] = stateBackendRetryMax
+	cacheEnv, err := tfcmd.cacheEnv()
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(env, cacheEnv)
 	var envKeys []string
 
 	gitEnv := tfcmd.source.gitEnv()

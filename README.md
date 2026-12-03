@@ -39,6 +39,9 @@ and `run-controller` for dispatching runs as Kubernetes jobs.
 | `azure-devops-block-runner` | `azuredevops` | Triggers Azure DevOps pipelines                                                      |
 | `manual-block-runner`       | `manual`      | Represents manual processes (transfers inputs to outputs)                            |
 
+The image `building-block-runner-cache` holds the [cache server](#cache-server), built from
+[`cmd/runner-cache`](cmd/runner-cache/main.go) with [`containers/cache/Dockerfile`](containers/cache/Dockerfile).
+
 `task container:build` builds a container from source:
 
 ```bash
@@ -93,6 +96,7 @@ These keys apply to a runner that executes OpenTofu or Terraform runs: `building
 | Key | Environment variable | Default | Meaning |
 |---|---|---|---|
 | `tf.cacheDir` | `RUNNER_TF_CACHE_DIR` | | Has no effect and will be removed |
+| `tf.cacheEndpoint` | `RUNNER_TF_CACHE_ENDPOINT` | | URL of a [`runner-cache`](#cache-server), such as `http://runner-cache:8080`. Empty means no cache |
 | `tf.initTimeout` | `RUNNER_TF_INIT_TIMEOUT` | `5m` | One deadline for the clone, the install, `tofu init` and the workspace selection |
 | `tf.initRetries` | `RUNNER_TF_INIT_RETRIES` | `3` | Retries of a clone after a network failure and of each registry request and provider download |
 | `tf.abortGrace` | `RUNNER_TF_ABORT_GRACE` | `60s` | Time tofu gets after an abort to save its state |
@@ -152,6 +156,85 @@ container, and the run-controller reads it from the pod:
 
 `main_provider` is the provider with the most managed resource instances, leaving out the built-in `terraform` provider
 of `terraform_data`. It is `none` for a state without such instances, and `other` beyond 50 providers. A provider of the OpenTofu or Terraform registry drops its host, as in `hashicorp/aws`.
+
+## Cache server
+
+`runner-cache` serves the tf runs of a runner from a directory on disk. It caches:
+
+- the providers of `registry.opentofu.org` and `registry.terraform.io` through the provider registry protocol: the
+  version lists, the download descriptions, the `SHA256SUMS` files with their signatures, and the zips. Modules are not
+  cached;
+- the Nix binary cache of cache.nixos.org: narinfo and NAR files. The wrappers of the tf images and `nix profile add`
+  in a pre-run script fetch through it.
+
+A zip is stored only when its sha256 matches the `shasum` of its download description, and tofu checks the signature of
+the `SHA256SUMS` itself. Nix checks the signature of a narinfo against the key of cache.nixos.org. A version list is
+served for `-list-ttl` without asking the registry, and its stored copy is served when the registry fails. When a
+registry fails and nothing is stored, the cache asks the other registry, which mirrors it. A zip whose first byte takes
+more than 2 seconds is requested from the other registry as well, and the first to answer wins. A narinfo that
+cache.nixos.org lacks is asked for again on the next request. Concurrent requests for an object share one download.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-dir` | | Directory of the stored objects (required) |
+| `-listen` | `:8080` | Address to serve on |
+| `-max-size` | `80%` | Size limit of the stored objects, as a percentage of the volume of `-dir` or as a byte size, such as `20Gi`. The least recently used objects make room for a new one; an object larger than the limit is served but not stored |
+| `-max-age` | `168h` | An object that no request used for this long is removed, checked hourly |
+| `-list-ttl` | `1h` | Time a provider version list is served without asking its registry |
+
+The server reads no environment variables of its own; `HTTPS_PROXY` and `NO_PROXY` apply to its upstream requests, and
+`SSL_CERT_DIR` adds a directory of CA certificates to those of the image. Its image stores the objects in `/cache`, runs
+as uid 2000 and listens on 8080. It serves `GET /healthz` and `GET /metrics`:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `building_block_runner_cache_requests_total` | `kind`, `result` | Requests by `kind` (`provider-versions`, `provider-download`, `provider-zip`, `nix`) and `result` (`hit`, `miss`, `stale`, `error`) |
+| `building_block_runner_cache_serve_duration_seconds` | `kind`, `result` | Time until the response was written |
+| `building_block_runner_cache_stored_bytes` | | Size of the stored objects |
+| `building_block_runner_cache_evictions_total` | | Objects removed for room or for their age |
+
+A runner with `tf.cacheEndpoint` checks `GET /healthz` at the start of each tf run and runs without the cache, with a
+warning in the run log, when the cache does not answer within 3 seconds. Otherwise tofu takes its providers through the
+cache, which the runner configures in a CLI config file per run on top of the file in `TF_CLI_CONFIG_FILE`, and Nix
+gets the cache as `extra-substituters` in `NIX_CONFIG`. For the `run-controller`, set `tf.cacheEndpoint` on the
+controller; its Jobs get the setting with the rest of the tf config.
+
+Hits are sent from the files with `sendfile`, so the server relies on the page cache of its pod: give it a memory limit
+well above the objects that runs use often, such as a request of `1Gi` and a limit of `4Gi`.
+
+Run it as a Deployment with one replica, the strategy `Recreate`, a `ReadWriteOnce` PersistentVolumeClaim and a Service:
+
+```yaml
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  template:
+    spec:
+      securityContext:
+        fsGroup: 2000 # the images run as uid 2000
+      containers:
+        - name: runner-cache
+          image: ghcr.io/meshcloud/run-controller:<version>
+          command: ["/app/entrypoint.sh", "/app/runner-cache", "-dir", "/cache"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+          resources:
+            requests: { memory: 1Gi }
+            limits: { memory: 4Gi }
+          volumeMounts:
+            - { name: cache, mountPath: /cache }
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: runner-cache
+```
+
+On Kubernetes 1.29 or later it can also run in each Job as a native sidecar, an init container with
+`restartPolicy: Always`, with `tf.cacheEndpoint: http://localhost:8080`. Such a cache lives as long as its pod, unless
+its `-dir` is a volume that the Jobs share.
 
 ## Development
 

@@ -3,13 +3,15 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, flake-utils }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
+        pkgsUnstable = import nixpkgs-unstable { inherit system; };
 
         shell_hook = ''
           export GOROOT="${pkgs.go_1_27}/share/go"
@@ -25,7 +27,8 @@
           pkgs.go_1_27
           # No golangci-lint here: it is a tool directive in go.mod, built by `task lint`.
           pkgs.go-task
-          pkgs.opentofu
+          # The channel of the tofu in the tf images.
+          pkgsUnstable.opentofu
           pkgs.minikube
         ];
       in

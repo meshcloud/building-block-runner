@@ -102,6 +102,8 @@ The `terraformVersion` of a building block definition is an exact version, such 
 constraint, such as `~> 1.12`. The runner uses the `tofu` on its `PATH` when it satisfies the version or the
 constraint. Otherwise it downloads the exact version, or the newest OpenTofu release that fits the constraint, for the
 run. A constraint that allows Terraform 1.5.5 or older is an error, so give Terraform as an exact version.
+The tf images ship the OpenTofu of the nixpkgs-unstable revision that
+[`containers/nix/flake.lock`](containers/nix/flake.lock) pins.
 
 To clone from an SSH host that [`containers/known_hosts`](containers/known_hosts) does not list, mount your own file
 over `/app/known_hosts` of the tf image or point `SSH_KNOWN_HOSTS` to it. `tf.insecureHostKeys` is the last resort.

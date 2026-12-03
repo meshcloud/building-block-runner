@@ -82,7 +82,7 @@ RUN --mount=type=bind,source=containers/nix,target=/tmp/nix \
   ln -s "$(nix flake metadata --json nixpkgs | jq -r .path)" /nix/var/nix/gcroots/nixpkgs; \
   nix profile add nixpkgs#opentofu; \
   tofu version; \
-  /tmp/nix/lazy-tools.sh /tmp/nix/tools /opt/nix-tools/bin; \
+  /tmp/nix/lazy-tools.sh /tmp/nix/tools /opt/nix-tools/bin /opt/nix-tools/used; \
   /tmp/nix/clean.sh
 
 COPY --chown=meshcloud:meshcloud --chmod=644 containers/known_hosts /app/known_hosts

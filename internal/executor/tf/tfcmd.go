@@ -58,6 +58,7 @@ type GenericCmd struct {
 	useWorkspaces        bool
 	initialized          bool
 	keycloakWifTokenFile string
+	nixTools             nixTools
 	binary               tfbinary.Binary
 	reporter             *executor.Reporter
 	steps                tfSteps

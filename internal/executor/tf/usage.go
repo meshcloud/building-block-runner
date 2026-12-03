@@ -40,7 +40,7 @@ func (tfcmd *GenericCmd) writeUsage(tf Facade) {
 }
 
 func (tfcmd *GenericCmd) usageRecord(tf Facade) usage.Record {
-	record := usage.Record{}
+	record := usage.Record{Tools: tfcmd.nixTools.used(tfcmd.ctx)}
 	if !tfcmd.initialized {
 		return record
 	}

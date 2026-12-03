@@ -11,11 +11,22 @@ import (
 // maxBytes is the size of a termination message that Kubernetes keeps.
 const maxBytes = 4096
 
+const (
+	ToolSourceWrapper = "wrapper"
+	ToolSourceProfile = "profile"
+)
+
 type Record struct {
 	// Providers maps the provider names of the lock file to their versions.
 	Providers map[string]string `json:"providers,omitempty"`
 	State     *State            `json:"state,omitzero"`
+	Tools     []Tool            `json:"tools,omitempty"`
 	Truncated bool              `json:"truncated,omitzero"`
+}
+
+type Tool struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
 }
 
 type State struct {
@@ -24,7 +35,7 @@ type State struct {
 	MainProvider string `json:"mainProvider,omitempty"`
 }
 
-// WriteFile drops the providers of a record that exceeds maxBytes.
+// WriteFile drops the providers and tools of a record that exceeds maxBytes.
 func (r Record) WriteFile(path string) error {
 	encoded, err := json.Marshal(r)
 	if err == nil && len(encoded) > maxBytes {

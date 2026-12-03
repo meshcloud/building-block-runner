@@ -45,6 +45,7 @@ func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config)
 		moduleDir:            source.ModuleDir(),
 		useWorkspaces:        true,
 		keycloakWifTokenFile: os.Getenv(dispatcher.EnvKeycloakWifToken),
+		nixTools:             imageNixTools(ctx),
 		reporter:             r,
 		steps:                steps,
 	}, run.behavior, run.Api)

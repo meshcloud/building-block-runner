@@ -13,6 +13,8 @@ import (
 const (
 	labelProvider     = "provider"
 	labelMainProvider = "main_provider"
+	labelTool         = "tool"
+	labelSource       = "source"
 
 	// labelOther replaces the label values beyond a cap, which bounds the number of series.
 	labelOther = "other"
@@ -22,11 +24,16 @@ const (
 var (
 	labelCapProviderVersions = labelCap{max: 50}
 	labelCapMainProviders    = labelCap{max: 10}
+	labelCapTools            = labelCap{max: 20}
 
 	tfProviderRuns = factory.NewCounterVec(prometheus.CounterOpts{
 		Name: metricPrefix + "tf_provider_runs_total",
 		Help: "Total number of finished tf runs per provider and version in their lock file",
 	}, []string{labelProvider, labelVersion})
+	tfToolRuns = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: metricPrefix + "tf_tool_runs_total",
+		Help: "Total number of finished tf runs per Nix tool they used",
+	}, []string{labelTool, labelSource})
 	tfStateSize = factory.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    metricPrefix + "tf_state_size_bytes",
 		Help:    "Size of the state of finished tf runs, by the provider with the most managed resources",
@@ -42,6 +49,9 @@ var (
 func ObserveUsage(record usage.Record) {
 	for provider, version := range record.Providers {
 		tfProviderRuns.WithLabelValues(labelCapProviderVersions.values(provider, version)...).Inc()
+	}
+	for _, tool := range record.Tools {
+		tfToolRuns.WithLabelValues(labelCapTools.values(tool.Name, tool.Source)...).Inc()
 	}
 	if record.State == nil {
 		return

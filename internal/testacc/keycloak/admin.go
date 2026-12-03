@@ -10,7 +10,7 @@ import (
 	"github.com/meshcloud/meshstack-cli/client/types/xurl"
 )
 
-// adminApiScope is a client scope of Keycloak 26.8 and later, whose Admin API refuses a token without it.
+// The Admin API of Keycloak 26.8 and later refuses a token without this client scope.
 const adminApiScope = "kc-admin-api"
 
 type admin struct {
@@ -40,21 +40,21 @@ func (a admin) grantManageClients(ctx context.Context, clientUuid string) error 
 	return err
 }
 
-func (a admin) addAdminApiScope(ctx context.Context, clientUuid string) error {
+func (a admin) addAdminApiScopeIfPresent(ctx context.Context, clientUuid string) (added bool, err error) {
 	var scopes []struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 	}
-	if _, err := a.request(ctx, http.MethodGet, "/client-scopes", nil, &scopes); err != nil {
-		return err
+	if _, err = a.request(ctx, http.MethodGet, "/client-scopes", nil, &scopes); err != nil {
+		return false, err
 	}
 	for _, scope := range scopes {
 		if scope.Name == adminApiScope {
-			_, err := a.request(ctx, http.MethodPut, "/clients/"+clientUuid+"/default-client-scopes/"+scope.Id, nil, nil)
-			return err
+			_, err = a.request(ctx, http.MethodPut, "/clients/"+clientUuid+"/default-client-scopes/"+scope.Id, nil, nil)
+			return err == nil, err
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // request logs in for each request, as an admin token of the master realm lives for a minute only.

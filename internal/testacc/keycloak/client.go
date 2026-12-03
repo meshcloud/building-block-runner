@@ -76,6 +76,11 @@ func New(t *testing.T, keep bool) Client {
 		_, err := c.admin.request(context.WithoutCancel(t.Context()), http.MethodDelete, "/clients/"+c.id, nil, nil)
 		assert.NoError(t, err)
 	})
+	added, scopeErr := c.admin.addAdminApiScopeIfPresent(t.Context(), c.id)
+	require.NoErrorf(t, scopeErr, "add the client scope %s to the Keycloak client %s", adminApiScope, c.clientId)
+	if !added {
+		t.Logf("Keycloak has no client scope %s, so the client %s gets none", adminApiScope, c.clientId)
+	}
 	return c
 }
 
@@ -109,10 +114,7 @@ func (c Client) create(ctx context.Context) (id string, err error) {
 		return "", err
 	}
 	_, id, _ = strings.CutLast(location, "/")
-	if err = c.admin.grantManageClients(ctx, id); err != nil {
-		return "", err
-	}
-	return id, c.admin.addAdminApiScope(ctx, id)
+	return id, c.admin.grantManageClients(ctx, id)
 }
 
 func DecodeClaims(t *testing.T, token string) map[string]any {

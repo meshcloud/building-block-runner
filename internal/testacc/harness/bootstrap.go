@@ -44,7 +44,9 @@ func newBootstrap(t *testing.T, s Suite, caseBootstrap fs.FS, vars map[string]an
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "harness.auto.tfvars.json"), encodedVars, 0o600))
 
-	tofu, err := s.Tofu.GetTF(t.Context(), dir, s.TofuVersion)
+	binary, err := s.Tofu.Resolve(t.Context(), s.WorkDir(t, "tofu-bin"), s.TofuVersion)
+	require.NoError(t, err)
+	tofu, err := tf.NewFacade(dir, binary, time.Minute)
 	require.NoError(t, err)
 	require.NoError(t, tofu.SetEnv(tofuEnv(t, s)))
 	require.NoError(t, tofu.Init(t.Context()))

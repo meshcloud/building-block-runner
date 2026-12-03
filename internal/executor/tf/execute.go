@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/meshcloud/meshstack-cli/client"
 
@@ -20,7 +19,7 @@ func newExecutor(cfg tfconfig.Config) (executor.Executor, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	tfBinaries, err := NewBinaries(filepath.Join(cfg.CacheDir, "bin"), cfg.AbortGrace.Duration)
+	tfBinaries, err := NewBinaries()
 	if err != nil {
 		return nil, err
 	}

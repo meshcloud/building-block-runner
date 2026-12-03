@@ -1,5 +1,7 @@
 # builder builds the binary from a clean clone; prebuilt takes bin/runner-linux-<arch> of task container:build.
 ARG BINARY=builder
+# snapshot runs the meshstack provider of the provider's main for every module, which only images of main do.
+ARG MESHSTACK_PROVIDER=released
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
@@ -50,7 +52,7 @@ COPY --from=binary --chown=meshcloud:meshcloud --chmod=755 /app/runner /app/runn
 ARG FOR_TYPES=""
 ENV RUNNER_DISPATCHER_FOR_TYPES=${FOR_TYPES}
 
-FROM base AS tf
+FROM base AS tf-base
 
 USER root
 RUN apk add --no-cache git jq openssh curl xz coreutils python3 && \
@@ -59,6 +61,7 @@ USER 2000
 
 # Single-user nix lets a run install packages with `nix profile add nixpkgs#<package>`;
 # the registry pins nixpkgs to containers/nix/flake.lock, so that needs no nixpkgs download.
+# The runner uses the tofu of that nixpkgs for every terraformVersion it satisfies.
 ARG TARGETARCH
 ARG NIX_VERSION=2.34.7
 ARG NIX_INSTALL_SHA256=e9d447ce3d2ff62d7ff9cb6ef401de6fa8acb148839dd00f7271945d7b638b14
@@ -76,6 +79,8 @@ RUN --mount=type=bind,source=containers/nix/flake.lock,target=/tmp/flake.lock \
   echo 'experimental-features = nix-command flakes' > "$HOME/.config/nix/nix.conf"; \
   nix registry pin nixpkgs "$(jq -r '.nodes.nixpkgs.locked | "github:\(.owner)/\(.repo)/\(.rev)?narHash=\(.narHash | @uri)"' /tmp/flake.lock)"; \
   ln -s "$(nix flake metadata --json nixpkgs | jq -r .path)" /nix/var/nix/gcroots/nixpkgs; \
+  nix profile add nixpkgs#opentofu; \
+  tofu version; \
   rm -rf "$HOME/.cache/nix"
 
 COPY --chmod=755 containers/aws /usr/local/bin/aws
@@ -84,6 +89,17 @@ COPY --chown=meshcloud:meshcloud --chmod=644 containers/known_hosts /app/known_h
 ENV SSH_KNOWN_HOSTS=/app/known_hosts
 
 COPY --from=binary --chown=meshcloud:meshcloud --chmod=755 /app/runner /app/runner
+
+FROM tf-base AS tf-released
+
+FROM tf-base AS tf-snapshot
+USER root
+COPY --from=ghcr.io/meshcloud/terraform-provider-meshstack:main /terraform-provider-meshstack /opt/tf/meshstack-provider-snapshot/terraform-provider-meshstack
+COPY --chmod=644 containers/dev-override.tfrc /opt/tf/dev-override.tfrc
+USER 2000
+ENV TF_CLI_CONFIG_FILE=/opt/tf/dev-override.tfrc
+
+FROM tf-${MESHSTACK_PROVIDER} AS tf
 
 # Last, so that tf-block-runner and building-block-runner share the nix layer.
 ARG FOR_TYPES=""

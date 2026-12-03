@@ -238,3 +238,4 @@ jobs:
           build-args: |
             TAGS=${{ matrix.tags }}
             FOR_TYPES=${{ matrix.for_types }}
+            MESHSTACK_PROVIDER=snapshot

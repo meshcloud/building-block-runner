@@ -1,0 +1,7 @@
+provider_installation {
+  dev_overrides {
+    "registry.opentofu.org/meshcloud/meshstack" = "/opt/tf/meshstack-provider-snapshot"
+    "registry.terraform.io/meshcloud/meshstack" = "/opt/tf/meshstack-provider-snapshot"
+  }
+  direct {}
+}

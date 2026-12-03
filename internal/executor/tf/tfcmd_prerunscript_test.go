@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/stretchr/testify/assert"
@@ -28,14 +27,13 @@ func makePreRunScriptCmd(t *testing.T, preRunScript *string, downloadTfBinaries 
 		steps:     steps,
 		run:       tfRun,
 		moduleDir: t.TempDir(),
-		bin:       Binaries{dir: "/tmp/terraform-bin"},
+		binary:    Binary{Path: "/tmp/terraform-bin/tofu"},
 	}
 
 	if downloadTfBinaries {
-		var err error
-		sut.bin, err = NewBinaries(t.TempDir(), time.Minute)
+		bin, err := NewBinaries()
 		require.NoError(t, err)
-		_, err = sut.bin.install(t.Context(), tofuVersion)
+		sut.binary, err = bin.Resolve(t.Context(), t.TempDir(), tofuVersion)
 		require.NoError(t, err)
 	}
 

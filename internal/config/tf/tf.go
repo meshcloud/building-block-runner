@@ -24,9 +24,6 @@ func Default() Config {
 
 func (cfg Config) Validate() error {
 	var errs []error
-	if cfg.CacheDir == "" {
-		errs = append(errs, errors.New("tf.cacheDir is required"))
-	}
 	if cfg.InitTimeout.Duration <= 0 {
 		errs = append(errs, errors.New("tf.initTimeout must be positive"))
 	}

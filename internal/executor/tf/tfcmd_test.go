@@ -619,7 +619,7 @@ func Test_buildTfEnv_PassesProxyAndCaSettingsAndNothingUnlisted(t *testing.T) {
 	assert.Subset(t, slices.Concat(proxyAndCa, []string{
 		"PATH", "HOME", "PWD", "TMPDIR", "TMP", "TEMP", "CUSTOM_CA_CERTS_PATH", "SSH_KNOWN_HOSTS", "NIX_CONFIG",
 		"MESHSTACK_ENDPOINT", "MESHSTACK_SKIP_VERSION_CHECK", "TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH",
-		"CHECKPOINT_DISABLE", "TF_IN_AUTOMATION",
+		"CHECKPOINT_DISABLE", "TF_IN_AUTOMATION", "TF_CLI_CONFIG_FILE",
 		"TF_REGISTRY_DISCOVERY_RETRY", "TF_PROVIDER_DOWNLOAD_RETRY", "TF_REGISTRY_CLIENT_TIMEOUT", "TF_HTTP_RETRY_MAX",
 	}, slices.Collect(maps.Keys(GitSource{}.gitEnv()))), slices.Collect(maps.Keys(tfEnv)))
 }

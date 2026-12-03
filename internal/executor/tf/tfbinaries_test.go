@@ -6,9 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"testing/synctest"
-	"time"
 
+	"github.com/hashicorp/go-version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,153 +19,199 @@ func skipUnlessAcc(t *testing.T) {
 	}
 }
 
-func TestAccGetTF(t *testing.T) {
+func TestAccResolve(t *testing.T) {
 	skipUnlessAcc(t)
-	const (
-		terraformVersion1 = "1.3.7"
-		terraformVersion2 = "1.3.8"
-		terraformVersion3 = "1.5.5"
-		opentofuVersion   = "1.11.0"
-	)
+	t.Setenv("PATH", t.TempDir())
 
-	t.Run("install two different TF versions", func(t *testing.T) {
-		uut, err := NewBinaries(t.TempDir(), time.Minute)
-		require.NoError(t, err)
-		_, err = uut.GetTF(context.Background(), t.TempDir(), terraformVersion1)
-		require.NoError(t, err)
-		_, err = uut.GetTF(context.Background(), t.TempDir(), terraformVersion2)
-		require.NoError(t, err)
-		_, err = uut.GetTF(context.Background(), t.TempDir(), terraformVersion3)
-		require.NoError(t, err)
+	for _, ver := range []string{"1.3.7", "1.5.5"} {
+		t.Run("installs terraform "+ver, func(t *testing.T) {
+			uut, err := NewBinaries()
+			require.NoError(t, err)
+			binDir := t.TempDir()
 
-		assert.ElementsMatch(t, listTfBinariesInstallDir(t, uut, terraformVersion1), []string{"terraform"})
-		assert.ElementsMatch(t, listTfBinariesInstallDir(t, uut, terraformVersion2), []string{"terraform"})
-		assert.ElementsMatch(t, listTfBinariesInstallDir(t, uut, terraformVersion3), []string{"terraform"})
-	})
+			tf, err := uut.Resolve(t.Context(), binDir, ver)
 
-	t.Run("uses existing terraform", func(t *testing.T) {
-		uut, err := NewBinaries(t.TempDir(), time.Minute)
-		require.NoError(t, err)
-
-		_, err = uut.GetTF(t.Context(), t.TempDir(), terraformVersion1)
-		require.NoError(t, err)
-		installed := time.Now().Add(-time.Hour).Truncate(time.Second)
-		require.NoError(t, os.Chtimes(filepath.Join(uut.dir, terraformVersion1, "terraform"), installed, installed))
-
-		_, err = uut.GetTF(t.Context(), t.TempDir(), terraformVersion1)
-		require.NoError(t, err)
-		assert.True(t, installed.Equal(getTerraformBinaryModTime(t, uut, terraformVersion1)), "the second GetTF installed again")
-	})
-
-	t.Run("uses opentofu", func(t *testing.T) {
-		uut, err := NewBinaries(t.TempDir(), time.Minute)
-		require.NoError(t, err)
-		_, err = uut.GetTF(context.Background(), t.TempDir(), opentofuVersion)
-		require.NoError(t, err)
-		assert.ElementsMatch(t, listTfBinariesInstallDir(t, uut, opentofuVersion), []string{"terraform", "tofu"})
-		_, err = os.Stat(filepath.Join(uut.dir, opentofuVersion, "terraform"))
-		assert.NoError(t, err, "the terraform link does not resolve")
-	})
-}
-
-func Test_Lock_HoldsTheInstallOfAVersionAgainstAnotherHolder(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		uut, err := NewBinaries(t.TempDir(), time.Minute)
-		require.NoError(t, err)
-		unlock, err := uut.lock(t.Context(), "1.11.0")
-		require.NoError(t, err)
-
-		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-		defer cancel()
-		_, err = uut.lock(ctx, "1.11.0")
-		require.ErrorIs(t, err, context.DeadlineExceeded)
-
-		unlock()
-		unlockAgain, err := uut.lock(t.Context(), "1.11.0")
-		require.NoError(t, err)
-		unlockAgain()
-	})
-}
-
-func Test_Install_UsesOnlyCompleteVersionDirs(t *testing.T) {
-	uut, err := NewBinaries(t.TempDir(), time.Minute)
-	require.NoError(t, err)
-	var downloads []string
-	uut.download = func(_ context.Context, ver, dir string) (string, error) {
-		downloads = append(downloads, ver)
-		if ver == "1.12.0" {
-			return "", errors.New("connection reset")
-		}
-		return tofuBinaryName, os.WriteFile(filepath.Join(dir, tofuBinaryName), nil, 0o600)
-	}
-	binDirEntries := func(t *testing.T) []string {
-		t.Helper()
-		entries, err := os.ReadDir(uut.dir)
-		require.NoError(t, err)
-		var names []string
-		for _, entry := range entries {
-			names = append(names, entry.Name())
-		}
-		return names
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(binDir, "terraform"), tf.Path)
+		})
 	}
 
-	t.Run("removes an interrupted install and installs again", func(t *testing.T) {
-		require.NoError(t, os.MkdirAll(filepath.Join(uut.dir, "1.11.0.tmp-123", tofuBinaryName), 0o700))
+	t.Run("downloads an exact opentofu version", func(t *testing.T) {
+		uut, err := NewBinaries()
+		require.NoError(t, err)
+		binDir := t.TempDir()
 
-		execPath, err := uut.install(t.Context(), "1.11.0")
+		tf, err := uut.Resolve(t.Context(), binDir, "1.11.0")
 
 		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(uut.dir, "1.11.0", tofuBinaryName), execPath)
-		assert.FileExists(t, execPath)
-		assert.Equal(t, []string{"1.11.0"}, binDirEntries(t))
+		assert.Equal(t, filepath.Join(binDir, "tofu"), tf.Path)
+		assert.ElementsMatch(t, []string{"terraform", "tofu"}, dirEntries(t, binDir))
 	})
 
-	t.Run("a failed download leaves nothing behind", func(t *testing.T) {
-		_, err := uut.install(t.Context(), "1.12.0")
+	t.Run("resolves a constraint against the release list", func(t *testing.T) {
+		uut, err := NewBinaries()
+		require.NoError(t, err)
 
-		require.EqualError(t, err, "download tf 1.12.0: connection reset")
-		assert.Equal(t, []string{"1.11.0"}, binDirEntries(t))
-	})
-
-	t.Run("uses tofu from the older layout", func(t *testing.T) {
-		versionDir := filepath.Join(uut.dir, "1.10.0")
-		require.NoError(t, os.Mkdir(versionDir, 0o700))
-		require.NoError(t, os.WriteFile(filepath.Join(versionDir, "terraform"), nil, 0o600))
-		require.NoError(t, os.Symlink(filepath.Join(versionDir, "terraform"), filepath.Join(versionDir, tofuBinaryName)))
-
-		execPath, err := uut.install(t.Context(), "1.10.0")
+		tf, err := uut.Resolve(t.Context(), t.TempDir(), "~> 1.10.0")
 
 		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(versionDir, tofuBinaryName), execPath)
+		assert.True(t, version.MustConstraints(version.NewConstraint("~> 1.10.0")).Check(tf.Version), tf.Version)
 	})
-
-	t.Run("uses an installed Terraform", func(t *testing.T) {
-		versionDir := filepath.Join(uut.dir, "1.5.5")
-		require.NoError(t, os.Mkdir(versionDir, 0o700))
-		require.NoError(t, os.WriteFile(filepath.Join(versionDir, "terraform"), nil, 0o600))
-
-		execPath, err := uut.install(t.Context(), "1.5.5")
-
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(versionDir, "terraform"), execPath)
-	})
-
-	assert.Equal(t, []string{"1.11.0", "1.12.0"}, downloads)
 }
 
-func listTfBinariesInstallDir(t *testing.T, uut Binaries, version string) (names []string) {
+func Test_parseTerraformVersion_ConstraintAllowingTerraform_IsRejected(t *testing.T) {
+	for _, constraint := range []string{">= 1.0", "< 1.6", "~> 1.5", "!= 1.6.0", "> 1.5.4", ">= 1.5.5, < 2.0.0", "~> 0.14"} {
+		t.Run(constraint, func(t *testing.T) {
+			_, _, err := parseTerraformVersion(constraint)
+			assert.ErrorContains(t, err, "allows Terraform 1.5.5 or older")
+		})
+	}
+}
+
+func Test_parseTerraformVersion_ConstraintNotAllowingTerraform_IsAccepted(t *testing.T) {
+	for _, constraint := range []string{">= 1.6", "~> 1.10", "> 1.5.5", ">= 1.6.0, < 2.0.0", "~> 1.6.0"} {
+		t.Run(constraint, func(t *testing.T) {
+			exact, constraints, err := parseTerraformVersion(constraint)
+			require.NoError(t, err)
+			assert.Nil(t, exact)
+			assert.Equal(t, constraint, constraints.String())
+		})
+	}
+}
+
+func Test_parseTerraformVersion_ExactVersion_IsAcceptedForTerraformAndTofu(t *testing.T) {
+	for _, ver := range []string{"1.3.7", "1.5.5", "1.11.0"} {
+		t.Run(ver, func(t *testing.T) {
+			exact, constraints, err := parseTerraformVersion(ver)
+			require.NoError(t, err)
+			assert.Equal(t, ver, exact.Original())
+			assert.True(t, constraints.Check(exact))
+		})
+	}
+}
+
+func Test_parseTerraformVersion_NeitherVersionNorConstraint_IsRejected(t *testing.T) {
+	_, _, err := parseTerraformVersion("latest")
+
+	assert.EqualError(t, err, `terraformVersion "latest" is neither a version nor a version constraint`)
+}
+
+func Test_newestMatching(t *testing.T) {
+	versions := []*version.Version{version.Must(version.NewVersion("1.10.6")), version.Must(version.NewVersion("1.11.2")), version.Must(version.NewVersion("1.10.7"))}
+
+	assert.Equal(t, "1.10.7", newestMatching(versions, version.MustConstraints(version.NewConstraint("~> 1.10.0"))).Original())
+	assert.Equal(t, "1.11.2", newestMatching(versions, version.MustConstraints(version.NewConstraint(">= 1.10"))).Original())
+	assert.Nil(t, newestMatching(versions, version.MustConstraints(version.NewConstraint(">= 1.12"))))
+}
+
+func Test_findTofu(t *testing.T) {
+	t.Run("reads the version of the tofu on PATH", func(t *testing.T) {
+		tofu := fakeTofuOnPath(t, `{"terraform_version": "1.12.3", "platform": "linux_amd64"}`)
+
+		found := findTofu(t.Context())
+
+		assert.Equal(t, tofu, found.path)
+		assert.Equal(t, "1.12.3", found.version.Original())
+	})
+
+	t.Run("finds nothing without tofu on PATH", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+
+		assert.Equal(t, localTofu{}, findTofu(t.Context()))
+	})
+
+	t.Run("finds nothing when the version is unreadable", func(t *testing.T) {
+		fakeTofuOnPath(t, "OpenTofu v1.12.3")
+
+		assert.Equal(t, localTofu{}, findTofu(t.Context()))
+	})
+}
+
+func fakeTofuOnPath(t *testing.T, versionOutput string) string {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(uut.dir, version))
+	dir := t.TempDir()
+	tofu := filepath.Join(dir, "tofu")
+	require.NoError(t, os.WriteFile(tofu, []byte("#!/bin/sh\necho '"+versionOutput+"'\n"), 0o700))
+	t.Setenv("PATH", dir)
+	return tofu
+}
+
+const tofu1112Version = `{"terraform_version": "1.11.2"}`
+
+func Test_Resolve_TofuOnPathThatFits_IsUsedWithoutDownload(t *testing.T) {
+	tofu := fakeTofuOnPath(t, tofu1112Version)
+	uut := Binaries{download: func(context.Context, string, string) (string, *version.Version, error) {
+		t.Error("download must not be called")
+		return "", nil, nil
+	}}
+	for _, terraformVersion := range []string{"1.11.2", "~> 1.11.0", ">= 1.10"} {
+		t.Run(terraformVersion, func(t *testing.T) {
+			binDir := t.TempDir()
+
+			binary, err := uut.Resolve(t.Context(), binDir, terraformVersion)
+
+			require.NoError(t, err)
+			assert.Equal(t, "1.11.2", binary.Version.Original())
+			assert.Equal(t, filepath.Join(binDir, "tofu"), binary.Path)
+			assertLink(t, tofu, binary.Path)
+			assertLink(t, "tofu", filepath.Join(binDir, "terraform"))
+		})
+	}
+}
+
+func Test_Resolve_WithoutFittingTofuOnPath_DownloadsTheOriginalVersionOrConstraint(t *testing.T) {
+	for name, tofuVersion := range map[string]string{"tofu 1.11.2 on PATH": tofu1112Version, "no tofu on PATH": ""} {
+		for terraformVersion, resolved := range map[string]string{"1.11.1": "1.11.1", ">= 1.12": "1.13.0", "~> 1.12.0": "1.12.2"} {
+			t.Run(name+" "+terraformVersion, func(t *testing.T) {
+				if tofuVersion == "" {
+					t.Setenv("PATH", t.TempDir())
+				} else {
+					fakeTofuOnPath(t, tofuVersion)
+				}
+				var requested []string
+				uut := Binaries{download: func(_ context.Context, verConstraint, dir string) (string, *version.Version, error) {
+					requested = append(requested, verConstraint)
+					return "tofu", version.Must(version.NewVersion(resolved)), os.WriteFile(filepath.Join(dir, "tofu"), nil, 0o600)
+				}}
+				binDir := t.TempDir()
+
+				binary, err := uut.Resolve(t.Context(), binDir, terraformVersion)
+
+				require.NoError(t, err)
+				assert.Equal(t, []string{terraformVersion}, requested)
+				assert.Equal(t, resolved, binary.Version.Original())
+				assert.Equal(t, filepath.Join(binDir, "tofu"), binary.Path)
+				assertLink(t, "tofu", filepath.Join(binDir, "terraform"))
+			})
+		}
+	}
+}
+
+func assertLink(t *testing.T, want, link string) {
+	t.Helper()
+	target, err := os.Readlink(link)
 	require.NoError(t, err)
+	assert.Equal(t, want, target)
+}
+
+func Test_Resolve_FailedDownload_IsAnError(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	uut := Binaries{download: func(context.Context, string, string) (string, *version.Version, error) {
+		return "", nil, errors.New("connection reset")
+	}}
+
+	_, err := uut.Resolve(t.Context(), t.TempDir(), "1.5.4")
+
+	require.EqualError(t, err, "download tf 1.5.4: connection reset")
+}
+
+func dirEntries(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	var names []string
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	return
-}
-
-func getTerraformBinaryModTime(t *testing.T, uut Binaries, version string) time.Time {
-	t.Helper()
-	f, err := os.Stat(filepath.Join(uut.dir, version, "terraform"))
-	require.NoError(t, err)
-	return f.ModTime()
+	return names
 }

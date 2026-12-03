@@ -3,7 +3,7 @@ package testacc
 import (
 	"context"
 	"embed"
-	"errors"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -14,12 +14,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/meshcloud/meshstack-cli/client/http"
 	"github.com/meshcloud/meshstack-cli/pkg/auth"
-	"github.com/opentofu/tofudl"
 	"github.com/stretchr/testify/require"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
@@ -117,7 +115,6 @@ func testdataDir(t *testing.T, dir string) fs.FS {
 
 func setUpSuite(ctx context.Context, dir string) (s harness.Suite, err error) {
 	s.Keep = os.Getenv(envKeep) == envOn
-	s.TfCacheDir = filepath.Join(dir, "tfcache")
 	if s.Endpoint, err = loopbackEndpoint(ctx); err != nil {
 		return s, err
 	}
@@ -131,14 +128,10 @@ func setUpSuite(ctx context.Context, dir string) (s harness.Suite, err error) {
 	if err = os.MkdirAll(s.CoverDir, 0o750); err != nil {
 		return s, err
 	}
-	if s.TofuVersion, err = newestStableTofu(ctx); err != nil {
+	if s.TofuVersion, err = tofuOnPath(ctx); err != nil {
 		return s, err
 	}
-	if s.Tofu, err = tf.NewBinaries(filepath.Join(s.TfCacheDir, "bin"), time.Minute); err != nil {
-		return s, err
-	}
-	// Installs tofu once for the harness and for every runner, which share the cache dir.
-	if _, err = s.Tofu.GetTF(ctx, dir, s.TofuVersion); err != nil {
+	if s.Tofu, err = tf.NewBinaries(); err != nil {
 		return s, err
 	}
 	s.TofuCliConfig, err = devOverrideProvider(ctx, dir)
@@ -191,19 +184,19 @@ func coverDir(dir string) string {
 	return filepath.Join(dir, "cover")
 }
 
-func newestStableTofu(ctx context.Context) (string, error) {
-	downloader, err := tofudl.New()
+// tofuOnPath gives the version of the tofu on PATH, which the runners then take without a download.
+func tofuOnPath(ctx context.Context) (string, error) {
+	output, err := exec.CommandContext(ctx, "tofu", "version", "-json").Output()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("the tests need tofu on PATH, run them in the dev shell: %w", err)
 	}
-	versions, err := downloader.ListVersions(ctx, tofudl.ListVersionOptMinimumStability(tofudl.StabilityStable))
-	if err != nil {
-		return "", err
+	var tofuVersion struct {
+		TerraformVersion string `json:"terraform_version"`
 	}
-	if len(versions) == 0 {
-		return "", errors.New("OpenTofu lists no stable version")
+	if err := json.Unmarshal(output, &tofuVersion); err != nil {
+		return "", fmt.Errorf("read tofu version -json: %w", err)
 	}
-	return string(versions[0].ID), nil
+	return tofuVersion.TerraformVersion, nil
 }
 
 func devOverrideProvider(ctx context.Context, dir string) (string, error) {

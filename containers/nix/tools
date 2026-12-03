@@ -1,0 +1,10 @@
+awscli2 aws
+azure-cli az
+crane crane
+gh gh
+google-cloud-sdk gcloud gsutil bq
+kubectl kubectl
+kubernetes-helm helm
+openssl openssl
+python3 python3 python
+stackit-cli stackit

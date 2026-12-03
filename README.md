@@ -98,6 +98,9 @@ These keys apply to a runner that executes OpenTofu or Terraform runs: `building
 | `tf.abortGrace` | `RUNNER_TF_ABORT_GRACE` | `60s` | Time tofu gets after an abort to save its state |
 | `tf.insecureHostKeys` | `RUNNER_TF_INSECURE_HOST_KEYS` | `false` | Skips the SSH host key check of a git clone |
 
+The tf images ship the OpenTofu of the nixpkgs-unstable revision that
+[`containers/nix/flake.lock`](containers/nix/flake.lock) pins, on their `PATH`.
+
 To clone from an SSH host that [`containers/known_hosts`](containers/known_hosts) does not list, mount your own file
 over `/app/known_hosts` of the tf image or point `SSH_KNOWN_HOSTS` to it. `tf.insecureHostKeys` is the last resort.
 

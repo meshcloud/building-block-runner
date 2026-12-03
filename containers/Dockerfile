@@ -59,6 +59,7 @@ USER 2000
 
 # Single-user nix lets a run install packages with `nix profile add nixpkgs#<package>`;
 # the registry pins nixpkgs to containers/nix/flake.lock, so that needs no nixpkgs download.
+# The runner uses the tofu of that nixpkgs for every terraformVersion it satisfies.
 ARG TARGETARCH
 ARG NIX_VERSION=2.34.7
 ARG NIX_INSTALL_SHA256=e9d447ce3d2ff62d7ff9cb6ef401de6fa8acb148839dd00f7271945d7b638b14
@@ -76,6 +77,8 @@ RUN --mount=type=bind,source=containers/nix/flake.lock,target=/tmp/flake.lock \
   echo 'experimental-features = nix-command flakes' > "$HOME/.config/nix/nix.conf"; \
   nix registry pin nixpkgs "$(jq -r '.nodes.nixpkgs.locked | "github:\(.owner)/\(.repo)/\(.rev)?narHash=\(.narHash | @uri)"' /tmp/flake.lock)"; \
   ln -s "$(nix flake metadata --json nixpkgs | jq -r .path)" /nix/var/nix/gcroots/nixpkgs; \
+  nix profile add nixpkgs#opentofu; \
+  tofu version; \
   rm -rf "$HOME/.cache/nix"
 
 COPY --chmod=755 containers/aws /usr/local/bin/aws

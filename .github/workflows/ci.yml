@@ -14,7 +14,7 @@ on:
   pull_request:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.head_ref || github.ref }}
   # Dev deploys whatever SHA is main HEAD, so every push to main must get its images.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

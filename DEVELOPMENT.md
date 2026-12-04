@@ -4,7 +4,9 @@ This page is for contributors to the Building Block Runner. To deploy and config
 
 ## Repository structure
 
-One [Go module](go.mod) at the repository root holds everything. Its one binary, [`cmd/runner`](cmd/runner/), runs in every image.
+One [Go module](go.mod) at the repository root holds everything. Its binary [`cmd/runner`](cmd/runner/) runs in every
+runner image. [`cmd/runner-cache`](cmd/runner-cache/) is the cache server with an image of its own, and its code lives in
+`cmd/runner-cache/internal`.
 [`containers`](containers/) holds the Dockerfile of every image, and [`dev`](dev/) the runner configs of the local tasks.
 
 Common tasks are available via [Task](https://taskfile.dev), which the [Nix](flake.nix) dev shell provides:
@@ -60,7 +62,8 @@ task debug:minikube
 
 ## Acceptance tests
 
-`internal/testacc/` builds `cmd/runner` with coverage and starts it once per test against a live
+`internal/testacc/` builds `cmd/runner-cache` and starts it once for the suite, which every runner uses through
+`tf.cacheEndpoint`. It builds `cmd/runner` with coverage and starts it once per test against a live
 meshStack, as a private runner that the test bootstraps with OpenTofu and the meshStack provider of
 `../terraform-provider-meshstack`, or of the registry when that checkout is missing. The harness uses
 the provider's acceptance key and creates an API key for each runner, and each test

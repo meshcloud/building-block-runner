@@ -90,6 +90,11 @@ linters:
       - linters:
           - gosec
         text: G304|G703
+      # The runner-cache is a proxy: it fetches from the upstreams of its config and passes their answers on.
+      - path: cmd/runner-cache/
+        linters:
+          - gosec
+        text: G704|G705
       # testacc launches the binaries it built.
       - path: testacc/
         linters:
@@ -108,6 +113,10 @@ linters:
         - pattern: ^time\.Sleep$
           pkg: ^time$
           msg: a test waits on synctest's fake clock; run it inside synctest.Test and call synctest.Sleep
+
+    misspell:
+      ignore-rules:
+        - substituters
 
     gocritic:
       disabled-checks:

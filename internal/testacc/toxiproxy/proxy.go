@@ -54,7 +54,7 @@ func (p Proxy) AddToxic(t *testing.T, toxicType, stream string, attributes map[s
 	_, err = p.proxy.Toxics.AddToxicJson(strings.NewReader(string(toxic)))
 	require.NoError(t, err)
 	remove = sync.OnceFunc(func() {
-		if err := p.proxy.Toxics.RemoveToxic(context.Background(), name); err != nil {
+		if err := p.proxy.Toxics.RemoveToxic(context.WithoutCancel(t.Context()), name); err != nil {
 			t.Errorf("remove the toxic %s: %v", name, err)
 		}
 	})

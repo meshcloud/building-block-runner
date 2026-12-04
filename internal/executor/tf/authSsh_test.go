@@ -86,3 +86,16 @@ func Test_SshConfig_QuotesPathsAndEscapesTokens(t *testing.T) {
 		assert.ErrorContains(t, err, "ssh_config argument contains a quote or newline")
 	})
 }
+
+func Test_KnownHostsPatterns_BracketsAPort(t *testing.T) {
+	for hosts, expected := range map[string]string{
+		"gitlab.example.com":                  "gitlab.example.com",
+		"gitlab.example.com:2200":             "[gitlab.example.com]:2200",
+		"[gitlab.example.com]:2200":           "[gitlab.example.com]:2200",
+		"gitlab.example.com:22":               "gitlab.example.com",
+		"gitlab.example.com:2200,10.0.0.1:22": "[gitlab.example.com]:2200,10.0.0.1",
+		"::1":                                 "::1",
+	} {
+		assert.Equal(t, expected, knownHostsPatterns(hosts), hosts)
+	}
+}

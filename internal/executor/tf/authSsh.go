@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,13 +55,30 @@ func writeSshKeys(dir string, repository *client.MeshBuildingBlockRunTerraformIm
 	}
 	if knownHost := repository.KnownHost; knownHost != nil {
 		knownHosts := filepath.Join(dir, sshKnownHostsFile)
-		line := fmt.Sprintf("%s %s %s\n", knownHost.Host, knownHost.KeyType, knownHost.KeyValue)
+		line := fmt.Sprintf("%s %s %s\n", knownHostsPatterns(knownHost.Host), knownHost.KeyType, knownHost.KeyValue)
 		if err := os.WriteFile(knownHosts, []byte(line), 0o600); err != nil {
 			return err
 		}
 		cfg.KnownHostsFiles = append(cfg.KnownHostsFiles, knownHosts)
 	}
 	return nil
+}
+
+// knownHostsPatterns writes a host:port as [host]:port, because OpenSSH matches only that form and runner v1 accepted both.
+func knownHostsPatterns(hosts string) string {
+	var patterns []string
+	for host := range strings.SplitSeq(hosts, ",") {
+		name, port, err := net.SplitHostPort(host)
+		switch {
+		case err != nil:
+			patterns = append(patterns, host)
+		case port == "22":
+			patterns = append(patterns, name)
+		default:
+			patterns = append(patterns, "["+name+"]:"+port)
+		}
+	}
+	return strings.Join(patterns, ",")
 }
 
 func writeSshConfig(path string, cfg sshConfig) error {

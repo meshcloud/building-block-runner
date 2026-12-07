@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
+
+	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
 )
 
 var _ Facade = &tfexec.Terraform{}
@@ -35,7 +37,7 @@ type Facade interface {
 }
 
 // NewFacade runs binary in workingDir and gives it abortGrace to stop after its context ends.
-func NewFacade(workingDir string, binary Binary, abortGrace time.Duration) (Facade, error) {
+func NewFacade(workingDir string, binary tfbinary.Binary, abortGrace time.Duration) (Facade, error) {
 	tf, err := tfexec.NewTerraform(workingDir, binary.Path)
 	if err != nil {
 		return nil, err

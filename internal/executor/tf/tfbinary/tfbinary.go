@@ -1,9 +1,9 @@
-package tf
+package tfbinary
 
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/go-version"
@@ -26,9 +27,8 @@ var lastTerraformVersion = version.Must(version.NewVersion("1.5.5"))
 //go:embed hashicorp-public-key.asc
 var hashicorpSecurityArmoredPublicKey string
 
-type Binaries struct {
-	download func(ctx context.Context, verConstraint, dir string) (binaryName string, ver *version.Version, err error)
-}
+// download is replaced in tests.
+var download = downloadRelease
 
 // localTofu is the tofu on PATH, such as the one of the tf image. Its zero value matches no version.
 type localTofu struct {
@@ -36,18 +36,7 @@ type localTofu struct {
 	version *version.Version
 }
 
-func NewBinaries(downloaderOptions ...tofudl.ConfigOpt) (Binaries, error) {
-	releases, err := tofudl.New(downloaderOptions...)
-	if err != nil {
-		return Binaries{}, err
-	}
-	download := func(ctx context.Context, verConstraint, dir string) (string, *version.Version, error) {
-		return downloadRelease(ctx, releases, verConstraint, dir)
-	}
-	return Binaries{download: download}, nil
-}
-
-func findTofu(ctx context.Context) localTofu {
+func findLocalTofu(ctx context.Context) localTofu {
 	cmd := exec.CommandContext(ctx, tofuBinaryName, "version", "-json")
 	output, err := cmd.Output()
 	if err != nil {
@@ -76,13 +65,9 @@ type Binary struct {
 	Version *version.Version
 }
 
-func (b Binary) IsTofu() bool {
-	return b.Version != nil && b.Version.GreaterThan(lastTerraformVersion)
-}
-
 // Resolve resolves terraformVersion, an exact version or a constraint for OpenTofu, to the tofu on PATH or to a binary
-// that it downloads to binDir.
-func (bin Binaries) Resolve(ctx context.Context, binDir, terraformVersion string) (Binary, error) {
+// that it downloads to binDir. It lists the OpenTofu releases only for a constraint that the tofu on PATH does not satisfy.
+func Resolve(ctx context.Context, binDir, terraformVersion string) (Binary, error) {
 	_, constraints, err := parseTerraformVersion(terraformVersion)
 	if err != nil {
 		return Binary{}, err
@@ -91,7 +76,7 @@ func (bin Binaries) Resolve(ctx context.Context, binDir, terraformVersion string
 		return Binary{}, err
 	}
 	execPath := filepath.Join(binDir, tofuBinaryName)
-	if tofu := findTofu(ctx); tofu.satisfies(constraints) {
+	if tofu := findLocalTofu(ctx); tofu.satisfies(constraints) {
 		slog.InfoContext(ctx, "using the tofu on PATH", "terraformVersion", terraformVersion, "version", tofu.version.Original(), "path", tofu.path)
 		if err = os.Symlink(tofu.path, execPath); err != nil {
 			return Binary{}, err
@@ -99,7 +84,7 @@ func (bin Binaries) Resolve(ctx context.Context, binDir, terraformVersion string
 		return Binary{Path: execPath, Version: tofu.version}, linkTerraformToTofu(binDir)
 	}
 	started := time.Now()
-	binaryName, ver, err := bin.download(ctx, terraformVersion, binDir)
+	binaryName, ver, err := download(ctx, terraformVersion, binDir)
 	if err != nil {
 		return Binary{}, fmt.Errorf("download tf %s: %w", terraformVersion, err)
 	}
@@ -139,29 +124,18 @@ func parseTerraformVersion(terraformVersion string) (*version.Version, version.C
 	return nil, constraints, nil
 }
 
-// allowsTerraform probes the versions around each bound of the constraints, where the oldest allowed version lies.
+// allowsTerraform probes 0.0.0, 1.5.5 and each bound of the constraints. A constraint that allows Terraform only between
+// two bounds allows no OpenTofu either, so its run fails when no release satisfies it.
 func allowsTerraform(constraints version.Constraints) bool {
 	probes := []*version.Version{version.Must(version.NewVersion("0.0.0")), lastTerraformVersion}
 	for _, c := range constraints {
-		_, bound, _ := splitConstraint(c.String())
-		if v, err := version.NewVersion(bound); err == nil {
-			segments := v.Segments()
-			next := version.Must(version.NewVersion(fmt.Sprintf("%d.%d.%d", segments[0], segments[1], segments[2]+1)))
-			probes = append(probes, v, next)
+		if v, err := version.NewVersion(strings.TrimLeft(c.String(), "=!<>~ ")); err == nil {
+			probes = append(probes, v)
 		}
 	}
 	return slices.ContainsFunc(probes, func(v *version.Version) bool {
 		return !v.GreaterThan(lastTerraformVersion) && constraints.Check(v)
 	})
-}
-
-func splitConstraint(c string) (operator, bound string, ok bool) {
-	for i, r := range c {
-		if r >= '0' && r <= '9' {
-			return c[:i], c[i:], true
-		}
-	}
-	return c, "", false
 }
 
 func newestMatching(versions []*version.Version, constraints version.Constraints) *version.Version {
@@ -174,7 +148,7 @@ func newestMatching(versions []*version.Version, constraints version.Constraints
 	return newest
 }
 
-func downloadRelease(ctx context.Context, releases tofudl.Downloader, verConstraint, dir string) (string, *version.Version, error) {
+func downloadRelease(ctx context.Context, verConstraint, dir string) (string, *version.Version, error) {
 	exact, constraints, err := parseTerraformVersion(verConstraint)
 	if err != nil {
 		return "", nil, err
@@ -182,14 +156,18 @@ func downloadRelease(ctx context.Context, releases tofudl.Downloader, verConstra
 	if exact != nil && !exact.GreaterThan(lastTerraformVersion) {
 		return downloadTerraform(ctx, exact, dir)
 	}
+	tofuReleases, err := tofudl.New()
+	if err != nil {
+		return "", nil, err
+	}
 	ver := exact
 	if ver == nil {
-		if ver, err = newestRelease(ctx, releases, constraints); err != nil {
+		if ver, err = newestRelease(ctx, tofuReleases, constraints); err != nil {
 			return "", nil, err
 		}
 		slog.InfoContext(ctx, "resolved the tofu version constraint", "constraint", verConstraint, "version", ver.Original())
 	}
-	binary, err := releases.Download(ctx, tofudl.DownloadOptVersion(tofudl.Version(ver.Original())))
+	binary, err := tofuReleases.Download(ctx, tofudl.DownloadOptVersion(tofudl.Version(ver.Original())))
 	if err != nil {
 		return "", nil, err
 	}

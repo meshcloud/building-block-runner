@@ -12,7 +12,6 @@ import (
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/stretchr/testify/require"
 
-	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf"
 	"github.com/meshcloud/building-block-runner/v2/internal/testacc/toxiproxy"
 )
 
@@ -23,7 +22,6 @@ type Suite struct {
 
 	RunnerBinary string
 	CoverDir     string
-	Tofu         tf.Binaries
 	TofuVersion  string
 	// TofuCliConfig is empty when the provider comes from the registry.
 	TofuCliConfig string

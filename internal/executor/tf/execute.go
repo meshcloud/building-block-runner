@@ -19,16 +19,12 @@ func newExecutor(cfg tfconfig.Config) (executor.Executor, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	tfBinaries, err := NewBinaries()
-	if err != nil {
-		return nil, err
-	}
 	return func(ctx context.Context, run executor.Run) error {
-		return Execute(ctx, run, cfg, tfBinaries)
+		return Execute(ctx, run, cfg)
 	}, nil
 }
 
-func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config, tfBinaries Binaries) error {
+func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config) error {
 	run, err := newRun(executorRun)
 	if err != nil {
 		return err
@@ -49,7 +45,6 @@ func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config,
 		moduleDir:            source.ModuleDir(),
 		useWorkspaces:        true,
 		keycloakWifTokenFile: os.Getenv(dispatcher.EnvKeycloakWifToken),
-		bin:                  tfBinaries,
 		reporter:             r,
 		steps:                steps,
 	}, run.behavior, run.Api)

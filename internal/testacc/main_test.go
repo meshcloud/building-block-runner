@@ -21,7 +21,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
-	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf"
 	"github.com/meshcloud/building-block-runner/v2/internal/testacc/harness"
 )
 
@@ -129,9 +128,6 @@ func setUpSuite(ctx context.Context, dir string) (s harness.Suite, err error) {
 		return s, err
 	}
 	if s.TofuVersion, err = tofuOnPath(ctx); err != nil {
-		return s, err
-	}
-	if s.Tofu, err = tf.NewBinaries(); err != nil {
 		return s, err
 	}
 	s.TofuCliConfig, err = devOverrideProvider(ctx, dir)

@@ -31,6 +31,7 @@ import (
 
 	tfconfig "github.com/meshcloud/building-block-runner/v2/internal/config/tf"
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
+	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
 )
 
 const (
@@ -56,8 +57,7 @@ type GenericCmd struct {
 	moduleDir            string
 	useWorkspaces        bool
 	keycloakWifTokenFile string
-	bin                  Binaries
-	binary               Binary
+	binary               tfbinary.Binary
 	reporter             *executor.Reporter
 	steps                tfSteps
 }

@@ -2,6 +2,7 @@ package tf
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,7 +11,16 @@ import (
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
 )
+
+func skipUnlessAcc(t *testing.T) {
+	t.Helper()
+	if os.Getenv("BUILDING_BLOCK_RUNNER_TEST_ACC") != "1" {
+		t.Skip("acceptance tests are off. Run them with BUILDING_BLOCK_RUNNER_TEST_ACC=1 go test ./internal/executor/tf/ -run TestAcc")
+	}
+}
 
 func makePreRunScriptCmd(t *testing.T, preRunScript *string, downloadTfBinaries bool) (*GenericCmd, func() string) {
 	t.Helper()
@@ -27,13 +37,12 @@ func makePreRunScriptCmd(t *testing.T, preRunScript *string, downloadTfBinaries 
 		steps:     steps,
 		run:       tfRun,
 		moduleDir: t.TempDir(),
-		binary:    Binary{Path: "/tmp/terraform-bin/tofu"},
+		binary:    tfbinary.Binary{Path: "/tmp/terraform-bin/tofu"},
 	}
 
 	if downloadTfBinaries {
-		bin, err := NewBinaries()
-		require.NoError(t, err)
-		sut.binary, err = bin.Resolve(t.Context(), t.TempDir(), tofuVersion)
+		var err error
+		sut.binary, err = tfbinary.Resolve(t.Context(), t.TempDir(), tofuVersion)
 		require.NoError(t, err)
 	}
 

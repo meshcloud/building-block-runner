@@ -80,7 +80,7 @@ linters:
       - linters:
           - gosec
         text: G306
-        path: internal/executor/tf/tfbinaries(_test)?\.go
+        path: internal/executor/tf/tfbinary/
       # meshStack encrypts with RSA-OAEP over SHA-1.
       - linters:
           - gosec

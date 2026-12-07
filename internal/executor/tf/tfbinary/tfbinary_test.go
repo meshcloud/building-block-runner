@@ -1,4 +1,4 @@
-package tf
+package tfbinary
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 func skipUnlessAcc(t *testing.T) {
 	t.Helper()
 	if os.Getenv("BUILDING_BLOCK_RUNNER_TEST_ACC") != "1" {
-		t.Skip("acceptance tests are off. Run them with BUILDING_BLOCK_RUNNER_TEST_ACC=1 go test ./internal/executor/tf/ -run TestAcc")
+		t.Skip("acceptance tests are off. Run them with BUILDING_BLOCK_RUNNER_TEST_ACC=1 go test ./internal/executor/tf/tfbinary/ -run TestAcc")
 	}
 }
 
@@ -25,11 +25,9 @@ func TestAccResolve(t *testing.T) {
 
 	for _, ver := range []string{"1.3.7", "1.5.5"} {
 		t.Run("installs terraform "+ver, func(t *testing.T) {
-			uut, err := NewBinaries()
-			require.NoError(t, err)
 			binDir := t.TempDir()
 
-			tf, err := uut.Resolve(t.Context(), binDir, ver)
+			tf, err := Resolve(t.Context(), binDir, ver)
 
 			require.NoError(t, err)
 			assert.Equal(t, filepath.Join(binDir, "terraform"), tf.Path)
@@ -37,11 +35,9 @@ func TestAccResolve(t *testing.T) {
 	}
 
 	t.Run("downloads an exact opentofu version", func(t *testing.T) {
-		uut, err := NewBinaries()
-		require.NoError(t, err)
 		binDir := t.TempDir()
 
-		tf, err := uut.Resolve(t.Context(), binDir, "1.11.0")
+		tf, err := Resolve(t.Context(), binDir, "1.11.0")
 
 		require.NoError(t, err)
 		assert.Equal(t, filepath.Join(binDir, "tofu"), tf.Path)
@@ -49,10 +45,7 @@ func TestAccResolve(t *testing.T) {
 	})
 
 	t.Run("resolves a constraint against the release list", func(t *testing.T) {
-		uut, err := NewBinaries()
-		require.NoError(t, err)
-
-		tf, err := uut.Resolve(t.Context(), t.TempDir(), "~> 1.10.0")
+		tf, err := Resolve(t.Context(), t.TempDir(), "~> 1.10.0")
 
 		require.NoError(t, err)
 		assert.True(t, version.MustConstraints(version.NewConstraint("~> 1.10.0")).Check(tf.Version), tf.Version)
@@ -108,7 +101,7 @@ func Test_findTofu(t *testing.T) {
 	t.Run("reads the version of the tofu on PATH", func(t *testing.T) {
 		tofu := fakeTofuOnPath(t, `{"terraform_version": "1.12.3", "platform": "linux_amd64"}`)
 
-		found := findTofu(t.Context())
+		found := findLocalTofu(t.Context())
 
 		assert.Equal(t, tofu, found.path)
 		assert.Equal(t, "1.12.3", found.version.Original())
@@ -117,13 +110,13 @@ func Test_findTofu(t *testing.T) {
 	t.Run("finds nothing without tofu on PATH", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 
-		assert.Equal(t, localTofu{}, findTofu(t.Context()))
+		assert.Equal(t, localTofu{}, findLocalTofu(t.Context()))
 	})
 
 	t.Run("finds nothing when the version is unreadable", func(t *testing.T) {
 		fakeTofuOnPath(t, "OpenTofu v1.12.3")
 
-		assert.Equal(t, localTofu{}, findTofu(t.Context()))
+		assert.Equal(t, localTofu{}, findLocalTofu(t.Context()))
 	})
 }
 
@@ -140,15 +133,15 @@ const tofu1112Version = `{"terraform_version": "1.11.2"}`
 
 func Test_Resolve_TofuOnPathThatFits_IsUsedWithoutDownload(t *testing.T) {
 	tofu := fakeTofuOnPath(t, tofu1112Version)
-	uut := Binaries{download: func(context.Context, string, string) (string, *version.Version, error) {
+	fakeDownload(t, func(context.Context, string, string) (string, *version.Version, error) {
 		t.Error("download must not be called")
 		return "", nil, nil
-	}}
+	})
 	for _, terraformVersion := range []string{"1.11.2", "~> 1.11.0", ">= 1.10"} {
 		t.Run(terraformVersion, func(t *testing.T) {
 			binDir := t.TempDir()
 
-			binary, err := uut.Resolve(t.Context(), binDir, terraformVersion)
+			binary, err := Resolve(t.Context(), binDir, terraformVersion)
 
 			require.NoError(t, err)
 			assert.Equal(t, "1.11.2", binary.Version.Original())
@@ -169,13 +162,13 @@ func Test_Resolve_WithoutFittingTofuOnPath_DownloadsTheOriginalVersionOrConstrai
 					fakeTofuOnPath(t, tofuVersion)
 				}
 				var requested []string
-				uut := Binaries{download: func(_ context.Context, verConstraint, dir string) (string, *version.Version, error) {
+				fakeDownload(t, func(_ context.Context, verConstraint, dir string) (string, *version.Version, error) {
 					requested = append(requested, verConstraint)
 					return "tofu", version.Must(version.NewVersion(resolved)), os.WriteFile(filepath.Join(dir, "tofu"), nil, 0o600)
-				}}
+				})
 				binDir := t.TempDir()
 
-				binary, err := uut.Resolve(t.Context(), binDir, terraformVersion)
+				binary, err := Resolve(t.Context(), binDir, terraformVersion)
 
 				require.NoError(t, err)
 				assert.Equal(t, []string{terraformVersion}, requested)
@@ -187,6 +180,13 @@ func Test_Resolve_WithoutFittingTofuOnPath_DownloadsTheOriginalVersionOrConstrai
 	}
 }
 
+func fakeDownload(t *testing.T, fake func(ctx context.Context, verConstraint, dir string) (string, *version.Version, error)) {
+	t.Helper()
+	original := download
+	download = fake
+	t.Cleanup(func() { download = original })
+}
+
 func assertLink(t *testing.T, want, link string) {
 	t.Helper()
 	target, err := os.Readlink(link)
@@ -196,11 +196,11 @@ func assertLink(t *testing.T, want, link string) {
 
 func Test_Resolve_FailedDownload_IsAnError(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	uut := Binaries{download: func(context.Context, string, string) (string, *version.Version, error) {
+	fakeDownload(t, func(context.Context, string, string) (string, *version.Version, error) {
 		return "", nil, errors.New("connection reset")
-	}}
+	})
 
-	_, err := uut.Resolve(t.Context(), t.TempDir(), "1.5.4")
+	_, err := Resolve(t.Context(), t.TempDir(), "1.5.4")
 
 	require.EqualError(t, err, "download tf 1.5.4: connection reset")
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/meshcloud/building-block-runner/v2/internal/dispatcher"
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
+	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
 )
 
 const (
@@ -108,7 +109,7 @@ func (tfcmd *GenericCmd) prepareSources(ctx context.Context) (Facade, map[string
 	if err := tfcmd.source.Fetch(ctx, tfcmd.cfg); err != nil {
 		return nil, nil, timedOut(ctx, "the git clone", err)
 	}
-	binary, err := tfcmd.bin.Resolve(ctx, filepath.Join(tfcmd.source.runDir, tofuBinDir), tfcmd.tfVersion())
+	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.source.runDir, tofuBinDir), tfcmd.tfVersion())
 	if err != nil {
 		return nil, nil, timedOut(ctx, "the tf install", err)
 	}

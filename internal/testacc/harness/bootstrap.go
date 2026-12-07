@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf"
+	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
 )
 
 const (
@@ -44,7 +45,7 @@ func newBootstrap(t *testing.T, s Suite, caseBootstrap fs.FS, vars map[string]an
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "harness.auto.tfvars.json"), encodedVars, 0o600))
 
-	binary, err := s.Tofu.Resolve(t.Context(), s.WorkDir(t, "tofu-bin"), s.TofuVersion)
+	binary, err := tfbinary.Resolve(t.Context(), s.WorkDir(t, "tofu-bin"), s.TofuVersion)
 	require.NoError(t, err)
 	tofu, err := tf.NewFacade(dir, binary, time.Minute)
 	require.NoError(t, err)

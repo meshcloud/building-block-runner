@@ -59,7 +59,10 @@ tasks:
       - go run -tags k8s ./cmd/runner {{.CLI_ARGS}}
 
   container:build:
-    desc: Build the image TARGET (runner or tf) as IMAGE from this working tree, uncommitted changes included, with TAGS and FOR_TYPES. MESHSTACK_PROVIDER=snapshot runs the provider of its main branch. MINIKUBE=1 loads it into minikube.
+    desc: >-
+      Build the image TARGET (runner or tf) as IMAGE from this working tree, uncommitted changes included, with TAGS and FOR_TYPES.
+      MESHSTACK_PROVIDER=snapshot runs the provider of its main branch.
+      MINIKUBE=1 loads it into minikube.
     requires:
       vars: [IMAGE]
     vars:

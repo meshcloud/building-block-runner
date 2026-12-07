@@ -97,10 +97,8 @@ These keys apply to a runner that executes OpenTofu or Terraform runs: `building
 | `tf.abortGrace` | `RUNNER_TF_ABORT_GRACE` | `60s` | Time tofu gets after an abort to save its state |
 | `tf.insecureHostKeys` | `RUNNER_TF_INSECURE_HOST_KEYS` | `false` | Skips the SSH host key check of a git clone |
 
-The `terraformVersion` of a building block definition is an exact version, such as `1.11.0`, or for OpenTofu a version
-constraint, such as `~> 1.12`. The runner uses the `tofu` on its `PATH` when it satisfies the version or the
-constraint. Otherwise it downloads the exact version, or the newest OpenTofu release that fits the constraint, for the
-run. A constraint that allows Terraform 1.5.5 or older is an error, so give Terraform as an exact version.
+The `terraformVersion` of a building block definition can be an exact version, such as `1.11.0`, or a constraint, such as `~> 1.12`.
+A fitting `tofu` (or `terraform` if below 1.5.5) binary in `PATH` is used or downloaded if not found.
 
 The tf images ship the OpenTofu of the nixpkgs-unstable revision that
 [`containers/nix/flake.lock`](containers/nix/flake.lock) pins, on their `PATH`.

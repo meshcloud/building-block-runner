@@ -64,7 +64,7 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 				PrivateKeyFiles: crypto.PrivateKeyFiles{{Path: "./testdata/private-key.pem", PrivateKey: parsedPrivateKey(t)}},
 			},
 			Dispatcher: Dispatcher{PollingInterval: xtime.Seconds(10), MaxConcurrentJobs: 1, Timeout: xtime.Minutes(60), KillGrace: xtime.Seconds(120)},
-			Tf:         tf.Config{CacheDir: "/tmp/runner/tfbin", InitTimeout: xtime.Minutes(5), InitRetries: 3, AbortGrace: xtime.Seconds(60)},
+			Tf:         tf.Config{InitTimeout: xtime.Minutes(5), InitRetries: 3, AbortGrace: xtime.Seconds(60)},
 		}, cfg)
 	})
 
@@ -76,7 +76,6 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 		t.Setenv("RUNNER_PRIVATE_KEY", strings.ReplaceAll(string(testdataFile(t, "private-key.pem")), "\n", ""))
 		t.Setenv("RUNNER_PRIVATE_KEY_FILE", "./testdata/private-key.pem,./testdata/private-key.pem")
 		t.Setenv("RUNNER_DISPATCHER_MAX_CONCURRENT_JOBS", "5")
-		t.Setenv("RUNNER_TF_CACHE_DIR", "/other/cache")
 		t.Setenv("RUNNER_TF_INIT_TIMEOUT", "7")
 
 		cfg := loadTestdataFile(t, "runner-config-legacy-tf.yml")
@@ -89,7 +88,6 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 			PrivateKeyFiles: crypto.PrivateKeyFiles{privateKeyFile, privateKeyFile},
 		}, cfg.Crypto)
 		assert.Equal(t, 5, cfg.Dispatcher.MaxConcurrentJobs)
-		assert.Equal(t, "/other/cache", cfg.Tf.CacheDir)
 		assert.Equal(t, xtime.Minutes(7), cfg.Tf.InitTimeout)
 	})
 
@@ -123,16 +121,24 @@ func Test_Load_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 		})
 	}
 
-	t.Run("tf.cacheDir is accepted with a warning", func(t *testing.T) {
+	t.Run("unknown keys are ignored without a warning", func(t *testing.T) {
 		var log bytes.Buffer
 		defaultLogger := slog.Default()
 		slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 		t.Cleanup(func() { slog.SetDefault(defaultLogger) })
 
-		_, err := Load(t.Context(), []byte("tf:\n  cacheDir: /tmp/tfcache\n"))
+		cfg, err := Load(t.Context(), []byte("extra: 1\ndispatcher:\n  maxConcurrentJobs: 5\n  pollingIntervall: 5s\nrunnerUuid: "+runnerUuid.String()+"\ntf:\n  cacheDir: /tmp/tfcache\n"))
 
 		require.NoError(t, err)
-		assert.Contains(t, log.String(), `level=WARN msg="tf.cacheDir has no effect`)
+		assert.Equal(t, 5, cfg.Dispatcher.MaxConcurrentJobs)
+		assert.Empty(t, log.String())
+	})
+
+	t.Run("a legacy layout with unknown keys stays legacy", func(t *testing.T) {
+		cfg, err := Load(t.Context(), []byte("extra: 1\nrunnerUuid: "+runnerUuid.String()+"\nblockrunner:\n  unknown-key: x\n"))
+
+		require.NoError(t, err)
+		assert.Equal(t, runnerUuid, cfg.Uuid)
 	})
 
 	t.Run("legacy tf timeoutMins is the dispatcher timeout", func(t *testing.T) {
@@ -217,8 +223,8 @@ crypto:
     - ${KEY_FILE}
 tf:
   insecureHostKeys: ${INSECURE:false}
-  cacheDir: &dir '${DIR:/tmp/dir # with: "yaml" syntax}'
 meshstack:
+  workspace: &dir '${DIR:/tmp/dir # with: "yaml" syntax}'
   endpoint: ${URL:http://localhost:8080}
   apiKey:
     clientId: !!str ${CLIENT_ID:007}
@@ -232,7 +238,7 @@ meshstack:
 	assert.Equal(t, xtime.Seconds(30), cfg.Dispatcher.PollingInterval)
 	assert.Equal(t, "./testdata/private-key.pem", cfg.Crypto.PrivateKeyFiles[0].Path)
 	assert.True(t, cfg.Tf.SkipHostKeyValidation)
-	assert.Equal(t, `/tmp/dir # with: "yaml" syntax`, cfg.Tf.CacheDir)
+	assert.Equal(t, `/tmp/dir # with: "yaml" syntax`, cfg.Meshstack.Workspace)
 	assert.Equal(t, xurl.MustParsef("http://localhost:8080"), cfg.Meshstack.Endpoint)
 	assert.Equal(t, "007", cfg.Meshstack.ApiKey.ClientId)
 	assert.Equal(t, "secret\n", cfg.Meshstack.ApiKey.ClientSecret)
@@ -244,29 +250,9 @@ func Test_Load_FailsNamingTheProblem(t *testing.T) {
 		yml  string
 		errs []string
 	}{
-		"an unknown field": {"dispatcher:\n  pollingIntervall: 5s\n", []string{
-			`new layout: [2:3] unknown field "pollingIntervall"`, `legacy layout: [1:1] unknown field "dispatcher"`,
-		}},
-		"a legacy field in the new layout": {"dispatcher:\n  maxConcurrentJobs: 5\nrunnerUuid: 98520496-627d-43e6-82da-ce499179ff3f\n", []string{
-			`unknown field "runnerUuid"`,
-		}},
-		"a new field in a legacy layout": {"api:\n  url: http://localhost:8080\nmeshstack:\n  profile: local-dev\n", []string{
-			`new layout: [1:1] unknown field "api"`, `legacy layout: [3:1] unknown field "meshstack"`,
-		}},
-		"an unknown field below blockrunner": {"blockrunner:\n  uuid: 98520496-627d-43e6-82da-ce499179ff3f\n  unknown-key: x\n", []string{
-			`unknown field "unknownkey"`,
-		}},
-		"wsTimeout in the new layout": {"tf:\n  wsTimeout: 5m\n", []string{
-			`new layout: [2:3] unknown field "wsTimeout"`,
-		}},
-		"gitCloneAttempts in the new layout": {"tf:\n  gitCloneAttempts: 3\n", []string{
-			`new layout: [2:3] unknown field "gitCloneAttempts"`,
-		}},
-		"registryRetries in the new layout": {"tf:\n  registryRetries: 3\n", []string{
-			`new layout: [2:3] unknown field "registryRetries"`,
-		}},
-		"stopGrace in the new layout": {"tf:\n  stopGrace: 60s\n", []string{
-			`new layout: [2:3] unknown field "stopGrace"`,
+		"a value of the wrong type": {"dispatcher:\n  maxConcurrentJobs: many\n", []string{`[2:22] cannot unmarshal string`}},
+		"a value of the wrong type in a legacy layout": {"runnerUuid: 98520496-627d-43e6-82da-ce499179ff3f\ntimeoutMins: many\n", []string{
+			`legacy layout: [2:14] cannot unmarshal string`,
 		}},
 		"several documents": {"workspace: a\n---\nworkspace: b\n", []string{"2 yaml documents"}},
 	} {
@@ -280,14 +266,14 @@ func Test_Load_FailsNamingTheProblem(t *testing.T) {
 
 	t.Run("names the file", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "broken.yml")
-		require.NoError(t, os.WriteFile(path, []byte("unknown: 1\n"), 0o600))
+		require.NoError(t, os.WriteFile(path, []byte("dispatcher:\n  maxConcurrentJobs: many\n"), 0o600))
 		_, err := LoadFile(t.Context(), path)
-		assert.ErrorContains(t, err, "config file "+path+": new layout")
+		assert.ErrorContains(t, err, "config file "+path+": ")
 	})
 
 	t.Run("shows no line of the file, which holds secrets", func(t *testing.T) {
-		_, err := Load(t.Context(), []byte("meshstack:\n  apiKey:\n    clientSecret: very-secret\nunknown: 1\n"))
-		require.ErrorContains(t, err, `unknown field "unknown"`)
+		_, err := Load(t.Context(), []byte("meshstack:\n  apiKey:\n    clientSecret: very-secret\ndispatcher:\n  maxConcurrentJobs: many\n"))
+		require.ErrorContains(t, err, `[5:22] cannot unmarshal string`)
 		assert.NotContains(t, err.Error(), "very-secret")
 	})
 

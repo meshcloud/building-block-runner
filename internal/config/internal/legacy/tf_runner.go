@@ -8,7 +8,6 @@ type TfRunner struct {
 	WsTimeoutMins    int                   `yaml:"wsTimeoutMins"`
 	InitTimeoutMins  int                   `yaml:"initTimeoutMins"`
 	WorkingDir       string                `yaml:"workingDir"`
-	TfInstallDir     string                `yaml:"tfInstallDir"`
 	InsecureHostKeys bool                  `yaml:"insecureHostKeys"`
 	PrivateKey       crypto.PrivateKey     `yaml:"privateKey"`
 	PrivateKeyFile   crypto.PrivateKeyFile `yaml:"privateKeyFile"`

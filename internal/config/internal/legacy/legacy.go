@@ -31,7 +31,7 @@ type Api struct {
 
 // Decode rewrites the keys below blockrunner in place to bind them like Spring did.
 func Decode(root ast.Node) (cfg Config, err error) {
-	if err = yaml.NodeToValue(root, &cfg, yaml.DisallowUnknownField()); err != nil {
+	if err = yaml.NodeToValue(root, &cfg); err != nil {
 		return
 	}
 	blockRunner, err := (&yaml.PathBuilder{}).Root().Child("blockrunner").Build().FilterNode(root)
@@ -40,6 +40,6 @@ func Decode(root ast.Node) (cfg Config, err error) {
 	}
 	ast.Walk(springKeyNormalizer{}, blockRunner)
 	cfg.BlockRunner = &BlockRunner{}
-	err = yaml.NodeToValue(blockRunner, cfg.BlockRunner, yaml.DisallowUnknownField())
+	err = yaml.NodeToValue(blockRunner, cfg.BlockRunner)
 	return
 }

@@ -44,7 +44,6 @@ func Test_LoadK8s_ReadsTheNewAndTheLegacyLayouts(t *testing.T) {
 		})
 
 		tfConfig := tf.Default()
-		tfConfig.CacheDir = "/tmp/runner/tfcache"
 		tfConfig.AbortGrace = xtime.Seconds(90)
 
 		cfg := loadTestdataFile(t, "runner-config.yml")

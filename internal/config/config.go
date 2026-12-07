@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"uuid"
 
 	"github.com/goccy/go-yaml"
@@ -88,9 +91,6 @@ func Load(ctx context.Context, data []byte) (Config, error) {
 	} else {
 		wif.TokenLifetime = cmp.Or(wif.TokenLifetime, xtime.Minutes(defaultKeycloakWifTokenLifetimeMinutes))
 	}
-	if cfg.Tf.CacheDir != "" {
-		slog.WarnContext(ctx, "tf.cacheDir has no effect and will be removed, delete it from the config", "cacheDir", cfg.Tf.CacheDir)
-	}
 	if added, err := cfg.Crypto.AddImplicitPrivateKeyFile(); err != nil {
 		return Config{}, err
 	} else if added {
@@ -103,18 +103,52 @@ func (cfg *Config) decode(ctx context.Context, root ast.Node) error {
 	if err := envsubst.Apply(root); err != nil {
 		return fmt.Errorf("environment placeholders: %w", err)
 	}
-	decoded := *cfg
-	newErr := yaml.NodeToValue(root, &decoded, yaml.UseJSONUnmarshaler(), yaml.DisallowUnknownField())
-	if newErr == nil {
-		*cfg = decoded
+	if !hasLegacyLayout(root) {
+		if err := yaml.NodeToValue(root, cfg, yaml.UseJSONUnmarshaler()); err != nil {
+			return withoutSource(err)
+		}
 		return nil
 	}
-	legacyConfig, legacyErr := legacy.Decode(root)
-	if legacyErr != nil {
-		return errors.Join(fmt.Errorf("new layout: %w", withoutSource(newErr)), fmt.Errorf("legacy layout: %w", withoutSource(legacyErr)))
+	legacyConfig, err := legacy.Decode(root)
+	if err != nil {
+		return fmt.Errorf("legacy layout: %w", withoutSource(err))
 	}
 	slog.WarnContext(ctx, "the config has a legacy layout, move it to the layout that the README describes")
 	return cfg.applyLegacy(ctx, legacyConfig)
+}
+
+// hasLegacyLayout decides by the top-level keys that only one layout knows. Both layouts ignore unknown keys, so a
+// config with keys of both layouts has the new one.
+func hasLegacyLayout(root ast.Node) bool {
+	var topLevel map[string]any
+	if yaml.NodeToValue(root, &topLevel) != nil {
+		return false
+	}
+	newKeys, legacyKeys := yamlKeys(reflect.TypeFor[Config]()), yamlKeys(reflect.TypeFor[legacy.Config]())
+	legacyOnly := false
+	for key := range topLevel {
+		switch {
+		case newKeys[key] && !legacyKeys[key]:
+			return false
+		case legacyKeys[key] && !newKeys[key]:
+			legacyOnly = true
+		}
+	}
+	return legacyOnly
+}
+
+func yamlKeys(structType reflect.Type) map[string]bool {
+	keys := map[string]bool{}
+	for field := range structType.Fields() {
+		name, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		switch {
+		case options == "inline":
+			maps.Copy(keys, yamlKeys(field.Type))
+		case name != "" && name != "-":
+			keys[name] = true
+		}
+	}
+	return keys
 }
 
 // withoutSource drops the excerpt of the config file from a yaml error, as the file holds the private key and the API secret.

@@ -7,7 +7,6 @@ import (
 )
 
 type Config struct {
-	CacheDir              string                       `json:"cacheDir"         env:"CACHE_DIR"`
 	SkipHostKeyValidation bool                         `json:"insecureHostKeys" env:"INSECURE_HOST_KEYS"`
 	InitTimeout           xtime.Duration[xtime.Minute] `json:"initTimeout"      env:"INIT_TIMEOUT"`
 	InitRetries           int                          `json:"initRetries"      env:"INIT_RETRIES"`

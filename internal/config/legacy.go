@@ -55,7 +55,6 @@ func (cfg *Config) applyLegacy(ctx context.Context, l legacy.Config) (err error)
 	if l.TfRunner != (legacy.TfRunner{}) {
 		// The legacy tf runner ran one run at a time.
 		cfg.Dispatcher.MaxConcurrentJobs = cmp.Or(l.MaxConcurrentJobs, 1)
-		cfg.Tf.CacheDir = cmp.Or(l.TfInstallDir, cfg.Tf.CacheDir)
 		cfg.Tf.SkipHostKeyValidation = l.InsecureHostKeys
 		cfg.Tf.InitTimeout = cmp.Or(xtime.Minutes(l.InitTimeoutMins), cfg.Tf.InitTimeout)
 		if l.WsTimeoutMins != 0 {

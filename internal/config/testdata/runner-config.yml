@@ -83,7 +83,6 @@ dispatcher:
 
 tf:
   initTimeout: 5m # one deadline for the clone, tf install, tf init and the workspace selection
-  cacheDir: /tmp/runner/tfcache
   initRetries: 3 # retries of a clone after a network failure and of each tofu registry request and provider download
   insecureHostKeys: false
   abortGrace: 90s # time tofu gets after SIGINT to save its state

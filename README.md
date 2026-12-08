@@ -98,6 +98,17 @@ These keys apply to a runner that executes OpenTofu or Terraform runs: `building
 | `tf.abortGrace` | `RUNNER_TF_ABORT_GRACE` | `60s` | Time tofu gets after an abort to save its state |
 | `tf.insecureHostKeys` | `RUNNER_TF_INSECURE_HOST_KEYS` | `false` | Skips the SSH host key check of a git clone |
 
+The tf images ship the OpenTofu of the nixpkgs-unstable revision that
+[`containers/nix/flake.lock`](containers/nix/flake.lock) pins, on their `PATH`.
+
+The tf images also run `aws`, `az`, `bq`, `crane`, `gcloud`, `gh`, `gsutil`, `helm`, `kubectl`, `openssl`, `python`,
+`python3` and `stackit` from the nixpkgs-unstable revision that [`containers/nix/flake.lock`](containers/nix/flake.lock)
+pins. Each is a wrapper that holds the store path of its package and fetches
+the package from the Nix binary caches, such as cache.nixos.org, on its first call in a pod. That call takes a few
+seconds, and later calls start the program at once. Without access to a binary cache, the call fails and names the store
+path. [`containers/nix/tools`](containers/nix/tools) lists the wrappers: per line a nixpkgs attribute and its programs.
+A package that a run installs with `nix profile add` comes first on the `PATH`.
+
 To clone from an SSH host that [`containers/known_hosts`](containers/known_hosts) does not list, mount your own file
 over `/app/known_hosts` of the tf image or point `SSH_KNOWN_HOSTS` to it. `tf.insecureHostKeys` is the last resort.
 

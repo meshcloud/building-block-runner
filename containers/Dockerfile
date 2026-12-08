@@ -53,17 +53,19 @@ ENV RUNNER_DISPATCHER_FOR_TYPES=${FOR_TYPES}
 FROM base AS tf
 
 USER root
-RUN apk add --no-cache git jq openssh curl xz coreutils python3 && \
-    mkdir -m 0755 /nix && chown meshcloud:meshcloud /nix
+RUN apk add --no-cache git jq openssh curl xz coreutils && \
+    mkdir -m 0755 /nix /opt/nix-tools && chown meshcloud:meshcloud /nix /opt/nix-tools
 USER 2000
 
 # Single-user nix lets a run install packages with `nix profile add nixpkgs#<package>`;
 # the registry pins nixpkgs to containers/nix/flake.lock, so that needs no nixpkgs download.
+# The runner uses the tofu of that nixpkgs for every terraformVersion it satisfies.
+# /opt/nix-tools/bin holds the wrappers of containers/nix/tools, which fetch their package on first use.
 ARG TARGETARCH
 ARG NIX_VERSION=2.34.7
 ARG NIX_INSTALL_SHA256=e9d447ce3d2ff62d7ff9cb6ef401de6fa8acb148839dd00f7271945d7b638b14
-ENV PATH="/home/meshcloud/.nix-profile/bin:${PATH}"
-RUN --mount=type=bind,source=containers/nix/flake.lock,target=/tmp/flake.lock \
+ENV PATH="/home/meshcloud/.nix-profile/bin:/opt/nix-tools/bin:${PATH}"
+RUN --mount=type=bind,source=containers/nix,target=/tmp/nix \
   set -eux; \
   curl -fsSL -o /tmp/nix-install "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install"; \
   echo "${NIX_INSTALL_SHA256}  /tmp/nix-install" | sha256sum -c -; \
@@ -74,11 +76,12 @@ RUN --mount=type=bind,source=containers/nix/flake.lock,target=/tmp/flake.lock \
   rm -f /tmp/nix-install; \
   mkdir -p "$HOME/.config/nix"; \
   echo 'experimental-features = nix-command flakes' > "$HOME/.config/nix/nix.conf"; \
-  nix registry pin nixpkgs "$(jq -r '.nodes.nixpkgs.locked | "github:\(.owner)/\(.repo)/\(.rev)?narHash=\(.narHash | @uri)"' /tmp/flake.lock)"; \
+  nix registry pin nixpkgs "$(jq -r '.nodes.nixpkgs.locked | "github:\(.owner)/\(.repo)/\(.rev)?narHash=\(.narHash | @uri)"' /tmp/nix/flake.lock)"; \
   ln -s "$(nix flake metadata --json nixpkgs | jq -r .path)" /nix/var/nix/gcroots/nixpkgs; \
-  rm -rf "$HOME/.cache/nix"
-
-COPY --chmod=755 containers/aws /usr/local/bin/aws
+  nix profile add nixpkgs#opentofu; \
+  tofu version; \
+  /tmp/nix/lazy-tools.sh /tmp/nix/tools /opt/nix-tools/bin; \
+  /tmp/nix/clean.sh
 
 COPY --chown=meshcloud:meshcloud --chmod=644 containers/known_hosts /app/known_hosts
 ENV SSH_KNOWN_HOSTS=/app/known_hosts

@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"os/exec"
-	"runtime"
 	"time"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -42,11 +41,8 @@ func NewFacade(workingDir string, binary tfbinary.Binary, abortGrace time.Durati
 	if err != nil {
 		return nil, err
 	}
-	// tfexec has no graceful stop on windows and refuses a wait delay there.
-	if runtime.GOOS != "windows" {
-		if err := tf.SetWaitDelay(abortGrace); err != nil {
-			return nil, err
-		}
+	if err := tf.SetWaitDelay(abortGrace); err != nil {
+		return nil, err
 	}
 	return loggedFacade{tf}, nil
 }

@@ -45,9 +45,7 @@ jobs:
           for tags in '' k8s tf manual gitlab azuredevops github; do
             go build -tags "$tags" ./...
           done
-          for goos in darwin windows; do
-            GOOS="$goos" go build ./...
-          done
+          GOOS=darwin go build ./...
 
       - name: Check that go.mod and go.sum are tidy
         run: |

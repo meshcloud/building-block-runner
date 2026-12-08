@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"syscall"
 )
 
 // openRunnerDir refuses a dir that another user could have created or can write to, as TMPDIR is often shared.
@@ -35,4 +36,14 @@ func openRunnerDir(dir string) (*os.Root, error) {
 		return nil, err
 	}
 	return root, nil
+}
+
+func checkPrivate(info fs.FileInfo) error {
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Getuid() {
+		return fmt.Errorf("is not owned by user %d", os.Getuid())
+	}
+	if perm := info.Mode().Perm(); perm != 0o700 {
+		return fmt.Errorf("has mode %o, want 700", perm)
+	}
+	return nil
 }

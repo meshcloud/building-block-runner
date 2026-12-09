@@ -39,6 +39,8 @@ and `run-controller` for dispatching runs as Kubernetes jobs.
 | `azure-devops-block-runner` | `azuredevops` | Triggers Azure DevOps pipelines                                                      |
 | `manual-block-runner`       | `manual`      | Represents manual processes (transfers inputs to outputs)                            |
 
+The image `building-block-runner-cache` is the cache for tf runs, an nginx that [`cache`](cache/README.md) describes.
+
 `task container:build` builds a container from source:
 
 ```bash

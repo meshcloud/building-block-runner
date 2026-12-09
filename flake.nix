@@ -5,9 +5,10 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    runner-cache.url = "path:./cache";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-unstable, flake-utils }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, flake-utils, runner-cache }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
@@ -31,6 +32,8 @@
           # The channel of the tofu in the tf images.
           pkgsUnstable.opentofu
           pkgs.minikube
+          # The acceptance tests run cache/runner-cache.sh with it.
+          runner-cache.packages.${system}.nginx
         ];
       in
       {

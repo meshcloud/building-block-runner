@@ -4,8 +4,9 @@ This page is for contributors to the Building Block Runner. To deploy and config
 
 ## Repository structure
 
-One [Go module](go.mod) at the repository root holds everything. Its one binary, [`cmd/runner`](cmd/runner/), runs in every image.
-[`containers`](containers/) holds the Dockerfile of every image, and [`dev`](dev/) the runner configs of the local tasks.
+One [Go module](go.mod) at the repository root contains everything. Its binary [`cmd/runner`](cmd/runner/) runs in every
+runner image. [`cache`](cache/) is the cache for tf runs, an nginx with a flake and an image of its own.
+[`containers`](containers/) has the Dockerfile of every runner image, and [`dev`](dev/) the runner configs of the local tasks.
 
 Common tasks are available via [Task](https://taskfile.dev), which the [Nix](flake.nix) dev shell provides:
 

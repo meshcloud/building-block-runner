@@ -4,7 +4,8 @@ description: How the runner's Go code is laid out and written - packages, values
 ---
 ## Layout
 
-One Go module at the repository root builds one binary, `cmd/runner`.
+One Go module at the repository root builds one binary, `cmd/runner`. The cache for tf runs is an nginx in `cache`,
+with a flake and an image of its own.
 
 - `internal/config` loads `runner-config.yml` (the new layout and the legacy ones) and validates it per mode.
 - `internal/crypto` holds the private keys and decrypts the sensitive inputs of a run.
@@ -36,6 +37,7 @@ One Go module at the repository root builds one binary, `cmd/runner`.
 
 `containers/Dockerfile` builds every image from `./cmd/runner`: run-controller with `-tags k8s` (no executor),
 building-block-runner without a tag (every executor), every other image with the tag of its executor.
+`cache/Dockerfile` builds the image building-block-runner-cache from the flake in `cache`.
 `task container:build` builds the binary on the host and passes `BINARY=prebuilt`, so the image takes `bin/runner-linux-<arch>`.
 `cmd/runner/deps_test.go` pins what each build links.
 

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"syscall"
 	"time"
 
 	"github.com/meshcloud/meshstack-cli/client"
@@ -19,8 +21,6 @@ import (
 
 // maxClaimsPerCycleWhenUnlimited guards against an API that never runs out of runs.
 const maxClaimsPerCycleWhenUnlimited = 10
-
-const wifTokenFailure = "meshStack could not issue the workload identity token for this run."
 
 type poller struct {
 	cfg            config.Config
@@ -82,7 +82,7 @@ func (p *poller) registerAndClaim(ctx context.Context) error {
 			return err
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "updating the registration failed, trying again", "error", err, "interval", p.cfg.Dispatcher.PollingInterval)
+			slog.WarnContext(ctx, "updating the registration failed, trying again", "error", err, "interval", p.cfg.Dispatcher.PollingInterval)
 			return nil
 		}
 		p.register = nil
@@ -129,8 +129,16 @@ func (p *poller) capacity() int {
 
 func (p *poller) claimAndStart(ctx context.Context) (claimed bool) {
 	run, err := p.claim(ctx)
+	ctx = dispatcher.WithRun(ctx, run)
 	switch {
 	case errors.Is(err, client.ErrNoRunToClaim):
+		return false
+	case err != nil && run.Metadata.Uuid != "":
+		slog.ErrorContext(ctx, "claiming a run failed", "error", err)
+		p.noteUnreported(ctx, p.reportFailure(ctx, run.Metadata.Uuid, "The runner claimed this run but could not read it, so it did not start it: "+err.Error()))
+		return true
+	case err != nil && busyWithoutRun(err):
+		slog.WarnContext(ctx, "claiming a run failed", "error", err)
 		return false
 	case err != nil:
 		slog.ErrorContext(ctx, "claiming a run failed", "error", err)
@@ -139,11 +147,17 @@ func (p *poller) claimAndStart(ctx context.Context) (claimed bool) {
 	decrypted, err := p.cfg.Crypto.DecryptRun(run)
 	if err != nil {
 		metrics.StartErrors.WithLabelValues(metrics.ErrorTypeDecryption).Inc()
-		p.noteUnreported(ctx, p.reportFailure(dispatcher.WithRun(ctx, run), run.Metadata.Uuid, "Failed to decrypt the run: "+err.Error()))
+		p.noteUnreported(ctx, p.reportFailure(ctx, run.Metadata.Uuid, "Failed to decrypt the run: "+err.Error()))
 		return true
 	}
 	p.noteUnreported(ctx, p.start(ctx, decrypted))
 	return true
+}
+
+func busyWithoutRun(err error) bool {
+	httpErr, answered := errors.AsType[client.HttpError](err)
+	busy := answered && (httpErr.StatusCode == http.StatusTooManyRequests || httpErr.StatusCode == http.StatusServiceUnavailable)
+	return busy || errors.Is(err, syscall.ECONNREFUSED)
 }
 
 func (p *poller) claim(ctx context.Context) (dispatcher.Run, error) {
@@ -156,7 +170,6 @@ func (p *poller) claim(ctx context.Context) (dispatcher.Run, error) {
 }
 
 func (p *poller) start(ctx context.Context, run dispatcher.Run) error {
-	ctx = dispatcher.WithRun(ctx, run)
 	runnerType, _ := executor.RunnerTypeOf(run)
 	slog.InfoContext(ctx, "starting run", "behavior", run.Spec.Behavior, "runnerType", runnerType)
 	timer := prometheus.NewTimer(metrics.StartDuration)
@@ -164,7 +177,7 @@ func (p *poller) start(ctx context.Context, run dispatcher.Run) error {
 	if err != nil {
 		slog.ErrorContext(ctx, "issuing the workload identity token failed", "error", err)
 		metrics.StartErrors.WithLabelValues(metrics.ErrorTypeWifToken).Inc()
-		return p.reportFailure(ctx, run.Metadata.Uuid, wifTokenFailure)
+		return p.reportFailure(ctx, run.Metadata.Uuid, "meshStack could not issue the workload identity token for this run.")
 	}
 	err = p.dispatcher.Dispatch(ctx, run, wifToken)
 	timer.ObserveDuration()

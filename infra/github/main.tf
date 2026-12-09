@@ -8,6 +8,10 @@ terraform {
       source  = "hashicorp/tls"
       version = "~> 4.0"
     }
+    restapi = {
+      source  = "Mastercard/restapi"
+      version = "~> 3.0"
+    }
   }
   backend "gcs" {
     prefix = "building-block-runner/infra/github"
@@ -17,6 +21,17 @@ terraform {
 
 provider "github" {
   owner = "meshcloud"
+}
+
+# integrations/github has no resource for Actions policies yet. restapi reads its token from
+# REST_API_BEARER, such as `export REST_API_BEARER=$(gh auth token)` with admin rights.
+provider "restapi" {
+  uri                  = "https://api.github.com"
+  write_returns_object = true
+  headers = {
+    Accept                 = "application/vnd.github+json"
+    "X-GitHub-Api-Version" = "2022-11-28"
+  }
 }
 
 variable "repository_name" {
@@ -206,4 +221,23 @@ resource "github_repository_autolink_reference" "support_ticket" {
   key_prefix          = "BD-"
   target_url_template = "https://support.meshcloud.io/agent/tickets/<num>"
   is_alphanumeric     = false
+}
+
+resource "restapi_object" "acceptance_test_events" {
+  path                    = "/repos/${var.repository_owner}/${var.repository_name}/actions/policies"
+  ignore_server_additions = true
+  data = jsonencode({
+    name        = "Acceptance test dispatch"
+    enforcement = "active"
+    conditions = {
+      workflow_path = {
+        include = [".github/workflows/test-acceptance.yml"]
+        exclude = []
+      }
+    }
+    rules = [{
+      type       = "restrict_action_events"
+      parameters = { allowed_events = ["pull_request_target", "push", "workflow_dispatch"] }
+    }]
+  })
 }

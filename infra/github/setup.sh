@@ -5,6 +5,7 @@
 # Needs:
 # * Hashicorp Vault CLI (command vault)
 # * kubectl with access to the meshcloud internal infra kubernetes cluster hosting Vault
+# * gh CLI logged in with admin rights on the repository
 
 _setup_vault_portforward() {
 	local kube_context
@@ -62,6 +63,10 @@ _run_setup() {
 
 	export TF_VAR_slack_webhook_url="$slack_webhook_url"
 	echo "  TF_VAR_slack_webhook_url" >&2
+
+	REST_API_BEARER=$(gh auth token) || return 1
+	export REST_API_BEARER
+	echo "  REST_API_BEARER" >&2
 }
 
 _setup_vault_portforward || return 1

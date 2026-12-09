@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	Step              = "Mock pipeline"
-	reportTimeout     = time.Minute
-	maxReportFailures = 10
+	Step                 = "Mock pipeline"
+	reportTimeout        = time.Minute
+	handOverPollInterval = 200 * time.Millisecond
+	maxReportFailures    = 10
 )
 
 type Options struct {
@@ -139,6 +140,11 @@ func (p *Pipeline) report(ctx context.Context, run client.MeshBuildingBlockRun) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
 	defer cancel()
+	if !p.ReportInTrigger {
+		if err := p.awaitHandOver(ctx, run.Metadata.Uuid); err != nil {
+			return fmt.Errorf("await the hand-over of the runner: %w", err)
+		}
+	}
 	runs := p.withToken(ctx, run.Spec.RunToken).BuildingBlockRun
 	source := uuid.New().String()
 	const step = "mock-pipeline"
@@ -156,6 +162,39 @@ func (p *Pipeline) report(ctx context.Context, run client.MeshBuildingBlockRun) 
 		}},
 	})
 	return err
+}
+
+func (p *Pipeline) awaitHandOver(ctx context.Context, runUuid string) error {
+	for {
+		handedOver, err := p.runnerHandedOver(ctx, runUuid)
+		if err != nil || handedOver {
+			return err
+		}
+		select {
+		case <-time.After(handOverPollInterval):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (p *Pipeline) runnerHandedOver(ctx context.Context, runUuid string) (bool, error) {
+	run, err := p.meshStack.BuildingBlockRun.Read(ctx, runUuid)
+	if err != nil {
+		return false, err
+	}
+	if run == nil {
+		return false, fmt.Errorf("meshStack does not know run %s", runUuid)
+	}
+	if !run.IsRunning() {
+		return true, nil
+	}
+	logs, err := run.Logs(ctx)
+	if err != nil {
+		return false, err
+	}
+	stepIsPending := func(step client.MeshBuildingBlockRunStepLog) bool { return step.Status == "PENDING" }
+	return !slices.ContainsFunc(logs.Steps, stepIsPending), nil
 }
 
 func (p *Pipeline) withToken(ctx context.Context, token string) client.Client {

@@ -61,7 +61,8 @@ task debug:minikube
 
 ## Acceptance tests
 
-`internal/testacc/` builds `cmd/runner` with coverage and starts it once per test against a live
+`internal/testacc/` starts `cache/runner-cache.sh` of the checkout with the `nginx` of the dev shell once for the suite,
+which every runner uses through `tf.cacheEndpoint`. It builds `cmd/runner` with coverage and starts it once per test against a live
 meshStack, as a private runner that the test bootstraps with OpenTofu and the meshStack provider of
 `../terraform-provider-meshstack`, or of the registry when that checkout is missing. The harness uses
 the provider's acceptance key and creates an API key for each runner, and each test

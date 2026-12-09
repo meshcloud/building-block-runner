@@ -60,6 +60,7 @@ func Deploy(t *testing.T, s Suite, c Case) Deployment {
 		Key:       d.Bootstrap.Output[runnerproc.ApiKey](t, "runner_api_key"),
 		KeyPair:   keys,
 		CoverDir:  s.CoverDir,
+		Cache:     s.CacheEndpoint,
 	})
 	if c.WithoutBuildingBlock {
 		return d

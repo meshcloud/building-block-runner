@@ -38,6 +38,7 @@ type Config struct {
 	Key       ApiKey
 	KeyPair   KeyPair
 	CoverDir  string
+	Cache     string
 }
 
 func (c Config) runnerConfig() map[string]any {
@@ -50,7 +51,7 @@ func (c Config) runnerConfig() map[string]any {
 		},
 		"crypto":     map[string]any{"privateKeys": []string{c.KeyPair.PrivateKeyPem}},
 		"dispatcher": c.dispatcher(),
-		"tf":         map[string]any{"insecureHostKeys": c.InsecureHostKeys},
+		"tf":         map[string]any{"insecureHostKeys": c.InsecureHostKeys, "cacheEndpoint": c.Cache},
 	}
 }
 

@@ -7,13 +7,16 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/meshcloud/meshstack-cli/client/http"
@@ -41,6 +44,8 @@ var testdata embed.FS
 // suite is nil while the acceptance tests are off.
 var suite *harness.Suite
 
+var stopCache = func() {}
+
 func TestMain(m *testing.M) {
 	flag.Parse()
 	if os.Getenv(envTestAcc) != envOn {
@@ -66,6 +71,7 @@ func runSuite(m *testing.M) int {
 	}
 	suite = &s
 	code := m.Run()
+	stopCache()
 	reportCoverage(s.CoverDir, dir)
 	if s.Keep {
 		_, _ = fmt.Fprintln(os.Stderr, "kept the suite dir", dir)
@@ -130,6 +136,10 @@ func setUpSuite(ctx context.Context, dir string) (s harness.Suite, err error) {
 	if s.TofuVersion, err = tofuOnPath(ctx); err != nil {
 		return s, err
 	}
+	s.CacheLog = filepath.Join(dir, "runner-cache.log")
+	if s.CacheEndpoint, stopCache, err = startCache(ctx, dir, s.CacheLog); err != nil {
+		return s, err
+	}
 	s.TofuCliConfig, err = devOverrideProvider(ctx, dir)
 	return s, err
 }
@@ -170,6 +180,53 @@ func buildRunner(ctx context.Context, dir string) (string, error) {
 		return "", fmt.Errorf("build the runner: %w\n%s", err, output)
 	}
 	return binary, nil
+}
+
+// startCache runs the runner-cache of this checkout, so the suite tests its nginx config.
+func startCache(ctx context.Context, dir, logFile string) (endpoint string, stop func(), err error) {
+	if _, err = exec.LookPath("nginx"); err != nil {
+		return "", nil, fmt.Errorf("find the nginx of the dev shell: %w", err)
+	}
+	binary := filepath.Join(moduleRoot, "cache", "runner-cache.sh")
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	address := listener.Addr().String()
+	_ = listener.Close()
+	cache := exec.CommandContext(context.WithoutCancel(ctx), binary)
+	cache.Env = append(os.Environ(), "TMPDIR="+dir, "RUNNER_CACHE_DIR="+filepath.Join(dir, "cache"), "RUNNER_CACHE_LISTEN="+address, "RUNNER_CACHE_MAX_SIZE=1g")
+	log, err := os.Create(logFile)
+	if err != nil {
+		return "", nil, err
+	}
+	cache.Stdout, cache.Stderr = log, log
+	if err = cache.Start(); err != nil {
+		_ = log.Close()
+		return "", nil, err
+	}
+	stopCache := func() {
+		_ = cache.Process.Signal(syscall.SIGTERM)
+		_ = cache.Wait()
+		_ = log.Close()
+	}
+	defer func() {
+		if err != nil {
+			stopCache()
+		}
+	}()
+	endpoint = "http://" + address
+	healthz, err := url.Parse(endpoint + "/healthz")
+	if err != nil {
+		return "", nil, err
+	}
+	for range 50 {
+		if http.IgnoreResponse(executor.NewHttpClient().DoRequest(ctx, http.MethodGet, healthz)) == nil {
+			return endpoint, stopCache, nil
+		}
+		<-time.After(100 * time.Millisecond)
+	}
+	return "", nil, fmt.Errorf("the runner-cache on %s did not answer", address)
 }
 
 // coverDir is the one `go test -args -test.gocoverdir` names, so that the runners' coverage joins the run's.

@@ -28,6 +28,9 @@ type Suite struct {
 	TofuVersion  string
 	// TofuCliConfig is empty when the provider comes from the registry.
 	TofuCliConfig string
+	// CacheEndpoint is the runner-cache that every runner of the suite uses.
+	CacheEndpoint string
+	CacheLog      string
 }
 
 func (s Suite) WorkDir(t *testing.T, name string) string {

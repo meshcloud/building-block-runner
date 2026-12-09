@@ -37,7 +37,7 @@ type localTofu struct {
 }
 
 func findLocalTofu(ctx context.Context) localTofu {
-	cmd := exec.CommandContext(ctx, tofuBinaryName, "version", "-json")
+	cmd := exec.CommandContext(ctx, tofuBinaryName, "version", "-json") // NOSONAR: the image puts tofu on PATH
 	output, err := cmd.Output()
 	if err != nil {
 		return localTofu{}

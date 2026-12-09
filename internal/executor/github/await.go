@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ const (
 	pollInterval = 10 * time.Second
 	findAttempts = 12
 	creationSkew = 30 * time.Second
+	settlePolls  = 3
 )
 
 type workflowRun struct {
@@ -56,6 +58,7 @@ func (w *workflow) await(ctx context.Context, runId int64) (executor.Status, err
 	jobs := map[int64]*jobStep{}
 	tick := time.Tick(pollInterval)
 	seen := false
+	settled := 0
 	for polls := 1; ; polls++ {
 		run, err := w.poll(ctx, runId, jobs)
 		if httpErr, ok := errors.AsType[http.Error](err); ok && httpErr.IsUnauthorized() {
@@ -74,10 +77,17 @@ func (w *workflow) await(ctx context.Context, runId int64) (executor.Status, err
 			slog.WarnContext(ctx, "could not poll the GitHub workflow run, trying again", "workflowRun", runId, "error", err)
 		default:
 			seen = true
-			if run.Status == "completed" {
-				slog.InfoContext(ctx, "the GitHub workflow run completed", "workflowRun", runId, "conclusion", run.Conclusion)
-				return runOutcome(run)
+			if run.Status != "completed" {
+				break
 			}
+			// The jobs endpoint can report a job as running for a few seconds after its run completed.
+			if settled++; settled < settlePolls && slices.ContainsFunc(slices.Collect(maps.Values(jobs)), (*jobStep).open) {
+				slog.InfoContext(ctx, "the GitHub workflow run completed, waiting for its jobs to complete", "workflowRun", runId)
+				break
+			}
+			slog.InfoContext(ctx, "the GitHub workflow run completed", "workflowRun", runId, "conclusion", run.Conclusion)
+			closeJobs(jobs, jobStatus(workflowJob{Status: "completed", Conclusion: run.Conclusion}))
+			return runOutcome(run)
 		}
 		select {
 		case <-ctx.Done():
@@ -167,12 +177,20 @@ func (w *workflow) stop(ctx context.Context, runId int64, jobs map[int64]*jobSte
 	if err := http.IgnoreResponse(w.api.http.DoRequest(context.WithoutCancel(ctx), http.MethodPost, w.runUrl(runId).JoinPath("cancel"), w.api.options...)); err != nil {
 		slog.WarnContext(ctx, "could not cancel the GitHub workflow run", "workflowRun", runId, "error", err)
 	}
+	closeJobs(jobs, executor.StatusAborted)
+	return executor.StatusAborted, cause
+}
+
+func closeJobs(jobs map[int64]*jobStep, status executor.Status) {
 	for _, job := range jobs {
-		if job.status == executor.StatusPending || job.status == executor.StatusInProgress {
-			job.step.SetStatus(executor.StatusAborted)
+		if job.open() {
+			job.step.SetStatus(status)
 		}
 	}
-	return executor.StatusAborted, cause
+}
+
+func (j *jobStep) open() bool {
+	return slices.Contains([]executor.Status{executor.StatusPending, executor.StatusInProgress}, j.status)
 }
 
 func jobStatus(job workflowJob) executor.Status {

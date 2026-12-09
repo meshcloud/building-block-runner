@@ -3,10 +3,8 @@ package testacc
 import (
 	"net"
 	gohttp "net/http"
-	"net/http/httptest"
 	"net/http/httputil"
 	"net/netip"
-	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -52,7 +50,7 @@ func TestAccRegistrationAfterRefusedLogins(t *testing.T) {
 
 	d := harness.Deploy(t, s, harness.Case{
 		ImplementationType:   "TERRAFORM",
-		Runner:               runnerproc.Options{ForType: "tf", RegisterAs: displayName, ApiUrl: refusingFirstLogins(t, s.Endpoint, 2)},
+		Runner:               runnerproc.Options{ForType: "tf", RegisterAs: displayName, ApiUrl: refusingFirstLogins(t, s, 2)},
 		WithoutBuildingBlock: true,
 	})
 
@@ -67,21 +65,18 @@ func TestAccRegistrationAfterRefusedLogins(t *testing.T) {
 }
 
 // refusingFirstLogins answers like a meshStack that still starts: it does not know the API key yet.
-func refusingFirstLogins(t *testing.T, endpoint string, refused int32) string {
+func refusingFirstLogins(t *testing.T, s harness.Suite, refused int32) string {
 	t.Helper()
-	meshStack, err := url.Parse(endpoint)
-	require.NoError(t, err)
-	proxy := httputil.NewSingleHostReverseProxy(meshStack)
 	var logins atomic.Int32
-	server := httptest.NewServer(gohttp.HandlerFunc(func(w gohttp.ResponseWriter, r *gohttp.Request) {
-		if r.URL.Path == "/api/login" && logins.Add(1) <= refused {
-			gohttp.Error(w, `{"error":"invalid_client"}`, gohttp.StatusUnauthorized)
-			return
-		}
-		proxy.ServeHTTP(w, r)
-	}))
-	t.Cleanup(server.Close)
-	return server.URL
+	return s.ServeApiProxy(t, func(proxy *httputil.ReverseProxy) gohttp.Handler {
+		return gohttp.HandlerFunc(func(w gohttp.ResponseWriter, r *gohttp.Request) {
+			if r.URL.Path == "/api/login" && logins.Add(1) <= refused {
+				gohttp.Error(w, `{"error":"invalid_client"}`, gohttp.StatusUnauthorized)
+				return
+			}
+			proxy.ServeHTTP(w, r)
+		})
+	})
 }
 
 func freePort(t *testing.T) int {

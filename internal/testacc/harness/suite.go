@@ -3,6 +3,9 @@ package harness
 import (
 	"crypto/rand"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -45,6 +48,15 @@ func (s Suite) StartApiProxy(t *testing.T) toxiproxy.Proxy {
 	endpoint, err := url.Parse(s.Endpoint)
 	require.NoError(t, err)
 	return toxiproxy.Start(t, endpoint.Host)
+}
+
+func (s Suite) ServeApiProxy(t *testing.T, handler func(*httputil.ReverseProxy) http.Handler) string {
+	t.Helper()
+	endpoint, err := url.Parse(s.Endpoint)
+	require.NoError(t, err)
+	server := httptest.NewServer(handler(httputil.NewSingleHostReverseProxy(endpoint)))
+	t.Cleanup(server.Close)
+	return server.URL
 }
 
 // UniqueName is a valid workspace identifier.

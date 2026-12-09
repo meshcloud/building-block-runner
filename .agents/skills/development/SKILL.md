@@ -5,7 +5,7 @@ description: How the runner's Go code is laid out and written - packages, values
 ## Layout
 
 One Go module at the repository root builds one binary, `cmd/runner`. The cache for tf runs is an nginx in `cache`,
-with a flake and an image of its own.
+with a flake and an image of its own; the runner side of the cache, `tf.cacheEndpoint`, is in `internal/executor/tf`.
 
 - `internal/config` loads `runner-config.yml` (the new layout and the legacy ones) and validates it per mode.
 - `internal/crypto` holds the private keys and decrypts the sensitive inputs of a run.

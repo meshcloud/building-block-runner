@@ -94,6 +94,7 @@ These keys apply to a runner that executes OpenTofu or Terraform runs: `building
 
 | Key | Environment variable | Default | Meaning |
 |---|---|---|---|
+| `tf.cacheEndpoint` | `RUNNER_TF_CACHE_ENDPOINT` | | URL of a [`runner-cache`](cache/README.md) without a path, such as `http://runner-cache:8080`. Empty means no cache. While the cache is down, tf runs fail. |
 | `tf.initTimeout` | `RUNNER_TF_INIT_TIMEOUT` | `5m` | One deadline for the clone, the install, `tofu init` and the workspace selection |
 | `tf.initRetries` | `RUNNER_TF_INIT_RETRIES` | `3` | Retries of a clone after a network failure and of each registry request and provider download |
 | `tf.abortGrace` | `RUNNER_TF_ABORT_GRACE` | `60s` | Time tofu gets after an abort to save its state |

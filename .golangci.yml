@@ -109,6 +109,10 @@ linters:
           pkg: ^time$
           msg: a test waits on synctest's fake clock; run it inside synctest.Test and call synctest.Sleep
 
+    misspell:
+      ignore-rules:
+        - substituters
+
     gocritic:
       disabled-checks:
         # an if-else chain that ends in a return per branch reads as it is written here

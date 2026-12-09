@@ -2,11 +2,15 @@ package tf
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/config/xtime"
 )
 
 type Config struct {
+	CacheEndpoint         string                       `json:"cacheEndpoint"    env:"CACHE_ENDPOINT"`
 	SkipHostKeyValidation bool                         `json:"insecureHostKeys" env:"INSECURE_HOST_KEYS"`
 	InitTimeout           xtime.Duration[xtime.Minute] `json:"initTimeout"      env:"INIT_TIMEOUT"`
 	InitRetries           int                          `json:"initRetries"      env:"INIT_RETRIES"`
@@ -31,6 +35,12 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.AbortGrace.Duration <= 0 {
 		errs = append(errs, errors.New("tf.abortGrace must be positive"))
+	}
+	if cfg.CacheEndpoint != "" {
+		// The cache points its download URLs at absolute paths, so it must be served at the root of its host.
+		if endpoint, err := url.Parse(cfg.CacheEndpoint); err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Host == "" || strings.Trim(endpoint.Path, "/") != "" {
+			errs = append(errs, fmt.Errorf("tf.cacheEndpoint %q is no http or https URL without a path", cfg.CacheEndpoint))
+		}
 	}
 	return errors.Join(errs...)
 }

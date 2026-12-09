@@ -142,7 +142,7 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 		}
 		assert.Equal(t, "DEBUG", env["TF_LOG"].Value)
 		assert.Equal(t, "/var/run/secrets/meshstack/run.json", env[executor.EnvRunJson].Value)
-		assert.JSONEq(t, `{"insecureHostKeys":false,"initTimeout":"0s","initRetries":0,"abortGrace":"0s"}`, env[executor.EnvConfig].Value)
+		assert.JSONEq(t, `{"cacheEndpoint":"","insecureHostKeys":false,"initTimeout":"0s","initRetries":0,"abortGrace":"0s"}`, env[executor.EnvConfig].Value)
 		assert.Equal(t, "https://meshstack.example.com", env[setting.Endpoint.EnvKey()].Value)
 		assert.Equal(t, corev1.EnvVar{
 			Name:      setting.ApiToken.EnvKey(),

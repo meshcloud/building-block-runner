@@ -8,6 +8,9 @@ import (
 type runKey struct{}
 
 func WithRun(ctx context.Context, run Run) context.Context {
+	if run.Metadata.Uuid == "" {
+		return ctx
+	}
 	return context.WithValue(ctx, runKey{}, run.Metadata.Uuid)
 }
 

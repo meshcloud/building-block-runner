@@ -59,9 +59,6 @@ _run_setup() {
 	local slack_webhook_url
 	slack_webhook_url=$(vault kv get -field="SLACK_WEBHOOK_URL" concourse/meshstack-dev/building-block-runner) || return 1
 
-	export SLACK_WEBHOOK_URL="${slack_webhook_url}"
-	echo "  SLACK_WEBHOOK_URL" >&2
-
 	export TF_VAR_slack_webhook_url="${slack_webhook_url}"
 	echo "  TF_VAR_slack_webhook_url" >&2
 

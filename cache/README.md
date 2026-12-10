@@ -4,7 +4,12 @@
 runs download. With it, a run takes these files from the local network instead of the public registries, which makes
 runs faster and keeps them working when an upstream is slow or down.
 
-It stores what the tf runs of a runner download in a directory on disk:
+It is nginx with the njs module and a single config file. Each runner release publishes the image
+[`ghcr.io/meshcloud/building-block-runner-cache`](https://github.com/meshcloud/building-block-runner/pkgs/container/building-block-runner-cache)
+and [`docker.io/meshcloud/building-block-runner-cache`](https://hub.docker.com/r/meshcloud/building-block-runner-cache),
+tagged with the release version and `latest`.
+
+## How a runner uses it
 
 Only the `tf` runner uses the cache. Set `tf.cacheEndpoint` (env `RUNNER_TF_CACHE_ENDPOINT`) on the runner to the URL
 of the cache. A run-controller passes it on to its Jobs. At the start of each tf run, the runner:

@@ -34,10 +34,21 @@ tasks:
 
   lint:
     # Also formats, with the go/format of the Go release that `go tool` builds the linter with.
-    desc: Run golangci-lint for each build tag an image or `start:runner` uses. Set PACKAGES to lint fewer, `-- --fix` to fix.
+    desc: Run golangci-lint for each build tag an image or `start:runner` uses, and shellcheck on the shell scripts. Set PACKAGES to lint fewer, `-- --fix` to fix.
     cmds:
       - for: { var: BUILD_TAGS }
         cmd: go tool golangci-lint run --build-tags '{{.ITEM}}' {{.CLI_ARGS}} {{.PACKAGES}}
+      - task: lint:shell
+
+  lint:shell:
+    desc: Run shellcheck on every tracked shell script.
+    vars:
+      SHELL_SCRIPTS:
+        sh: >-
+          git ls-files | while read -r file; do [ -f "$file" ] && printf '%s\n' "$file"; done |
+          xargs -d '\n' awk 'FNR == 1 { if (FILENAME ~ /\.(sh|bash)$/ || /^#!.*(bash|\/sh$|env sh)/) print FILENAME; nextfile }'
+    cmds:
+      - shellcheck {{.SHELL_SCRIPTS | catLines}}
 
   vuln:
     desc: Check for known vulnerabilities with govulncheck

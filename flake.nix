@@ -27,6 +27,7 @@
           pkgs.go_1_27
           # No golangci-lint here: it is a tool directive in go.mod, built by `task lint`.
           pkgs.go-task
+          pkgs.shellcheck
           # The channel of the tofu in the tf images.
           pkgsUnstable.opentofu
           pkgs.minikube

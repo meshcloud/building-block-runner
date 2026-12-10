@@ -4,4 +4,4 @@
 set -eu
 
 nix store gc --quiet --option keep-derivations false
-rm -rf "$HOME/.cache/nix"
+rm -rf "${HOME}/.cache/nix"

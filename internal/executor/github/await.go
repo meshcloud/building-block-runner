@@ -65,11 +65,6 @@ func (w *workflow) await(ctx context.Context, runId int64) (executor.Status, err
 	settled := 0
 	for polls := 1; ; polls++ {
 		run, err := w.poll(ctx, runId, steps)
-		if httpErr, ok := errors.AsType[http.Error](err); ok && httpErr.IsUnauthorized() {
-			if err = w.authenticate(ctx); err == nil {
-				run, err = w.poll(ctx, runId, steps)
-			}
-		}
 		switch {
 		case ctx.Err() != nil:
 			return w.stop(ctx, runId, steps, context.Cause(ctx))
@@ -107,8 +102,8 @@ func (w *workflow) findRun(ctx context.Context) (int64, error) {
 	for range findAttempts {
 		runs, err := http.UnmarshalJsonBody[struct {
 			WorkflowRuns []workflowRun `json:"workflow_runs"`
-		}](w.api.http.DoRequest(ctx, http.MethodGet, w.repo.JoinPath("actions", "workflows", w.file, "runs"),
-			append(w.api.options, http.WithUrlQuery(map[string]int{"per_page": 5}))...))
+		}](w.client.DoRequest(ctx, http.MethodGet, w.repo.JoinPath("actions", "workflows", w.file, "runs"),
+			http.WithUrlQuery(map[string]int{"per_page": 5})))
 		if err != nil {
 			slog.WarnContext(ctx, "could not list the GitHub workflow runs, trying again", "workflow", w.file, "error", err)
 		} else if i := slices.IndexFunc(runs.WorkflowRuns, w.startedByDispatch); i >= 0 {
@@ -129,13 +124,13 @@ func (w *workflow) startedByDispatch(run workflowRun) bool {
 
 func (w *workflow) poll(ctx context.Context, runId int64, steps jobSteps) (workflowRun, error) {
 	runUrl := w.runUrl(runId)
-	run, err := http.UnmarshalJsonBody[workflowRun](w.api.http.DoRequest(ctx, http.MethodGet, runUrl, w.api.options...))
+	run, err := http.UnmarshalJsonBody[workflowRun](w.client.DoRequest(ctx, http.MethodGet, runUrl))
 	if err != nil {
 		return run, err
 	}
 	listed, err := http.UnmarshalJsonBody[struct {
 		Jobs []workflowJob `json:"jobs"`
-	}](w.api.http.DoRequest(ctx, http.MethodGet, runUrl.JoinPath("jobs"), append(w.api.options, http.WithUrlQuery(map[string]int{"per_page": 100}))...))
+	}](w.client.DoRequest(ctx, http.MethodGet, runUrl.JoinPath("jobs"), http.WithUrlQuery(map[string]int{"per_page": 100})))
 	if err != nil {
 		return run, err
 	}
@@ -178,7 +173,7 @@ func isPermanent(err error) bool {
 }
 
 func (w *workflow) stop(ctx context.Context, runId int64, steps jobSteps, cause error) (executor.Status, error) {
-	if err := http.IgnoreResponse(w.api.http.DoRequest(context.WithoutCancel(ctx), http.MethodPost, w.runUrl(runId).JoinPath("cancel"), w.api.options...)); err != nil {
+	if err := http.IgnoreResponse(w.client.DoRequest(context.WithoutCancel(ctx), http.MethodPost, w.runUrl(runId).JoinPath("cancel"))); err != nil {
 		slog.WarnContext(ctx, "could not cancel the GitHub workflow run", "workflowRun", runId, "error", err)
 	}
 	steps.close(executor.StatusAborted)

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/meshcloud/meshstack-cli/client"
+	meshstack "github.com/meshcloud/meshstack-cli/client"
 	"github.com/meshcloud/meshstack-cli/client/http"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/config"
@@ -36,10 +36,9 @@ func init() {
 }
 
 type workflow struct {
-	app        api
-	api        api
+	client     client
 	repo       *url.URL
-	impl       client.MeshBuildingBlockRunGithubImplementation
+	impl       meshstack.MeshBuildingBlockRunGithubImplementation
 	file       string
 	reporter   *executor.Reporter
 	dispatched time.Time
@@ -102,21 +101,24 @@ func (w *workflow) dispatch(ctx context.Context, run executor.Run) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	if w.app, err = newApi(w.impl.GithubBaseUrl); err != nil {
+	baseUrl, err := parseBaseUrl(w.impl.GithubBaseUrl)
+	if err != nil {
 		return 0, err
 	}
-	w.repo = w.app.baseUrl.JoinPath("repos", w.impl.Owner, w.impl.Repository)
-	if err = w.authenticate(ctx); err != nil {
+	w.repo = apiPath("repos", w.impl.Owner, w.impl.Repository)
+	token, err := newInstallationToken(ctx, newClient(baseUrl, appKey{w.impl.AppId, w.impl.AppPem}), w.repo)
+	if err != nil {
 		return 0, err
 	}
+	w.client = newClient(baseUrl, token)
 
 	w.dispatched = time.Now()
-	answer, err := http.ReadAllBody(w.api.http.DoRequest(ctx, http.MethodPost, w.repo.JoinPath("actions", "workflows", w.file, "dispatches"),
-		append(w.api.options, http.WithJsonBody(map[string]any{
+	answer, err := http.ReadAllBody(w.client.DoRequest(ctx, http.MethodPost, w.repo.JoinPath("actions", "workflows", w.file, "dispatches"),
+		http.WithJsonBody(map[string]any{
 			"ref":                w.impl.Branch,
 			"inputs":             inputs,
 			"return_run_details": true,
-		}))...))
+		})))
 	if err != nil {
 		return 0, w.dispatchError(err)
 	}
@@ -132,17 +134,7 @@ func (w *workflow) dispatch(ctx context.Context, run executor.Run) (int64, error
 	return dispatched.WorkflowRunId, nil
 }
 
-// authenticate gets a new installation token, which expires after an hour.
-func (w *workflow) authenticate(ctx context.Context) error {
-	token, err := appJwt(w.impl.AppId, w.impl.AppPem, time.Now())
-	if err != nil {
-		return err
-	}
-	w.api, err = installationApi(ctx, w.app, token, w.repo)
-	return err
-}
-
-func workflowFile(impl client.MeshBuildingBlockRunGithubImplementation, behavior string) (string, error) {
+func workflowFile(impl meshstack.MeshBuildingBlockRunGithubImplementation, behavior string) (string, error) {
 	if behavior != "DESTROY" {
 		return impl.ApplyWorkflow, nil
 	}

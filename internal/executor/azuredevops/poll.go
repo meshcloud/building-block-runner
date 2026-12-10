@@ -121,7 +121,7 @@ func (p poller) updateStage(record timelineRecord) {
 // settleStages ends the stages that are still running, as the Reporter fails a run that ends with a running step.
 func (p poller) settleStages(status executor.Status) {
 	for _, s := range p.stages {
-		if s.status == executor.StatusPending || s.status == executor.StatusInProgress {
+		if s.status.Running() {
 			s.status = status
 			s.step.SetStatus(status)
 		}

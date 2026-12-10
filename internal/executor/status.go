@@ -9,3 +9,7 @@ const (
 	StatusFailed     Status = "FAILED"
 	StatusAborted    Status = "ABORTED"
 )
+
+func (s Status) Running() bool {
+	return s == StatusPending || s == StatusInProgress
+}

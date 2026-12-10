@@ -86,7 +86,7 @@ func (s *Step) SetOutputs(outputs map[string]client.MeshBuildingBlockRunOutput) 
 }
 
 func (s *Step) running() bool {
-	return s.status == StatusPending || s.status == StatusInProgress
+	return s.status.Running()
 }
 
 func line(format string, args ...any) string {

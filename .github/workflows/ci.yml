@@ -109,6 +109,9 @@ jobs:
           install-mode: none
           args: --build-tags github
 
+      - name: Lint shell scripts
+        run: task lint:shell
+
       - name: Suggest fix command on failure
         if: failure()
         run: |

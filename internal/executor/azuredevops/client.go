@@ -46,10 +46,10 @@ func newAzureDevOps(implementation client.MeshBuildingBlockRunAzureDevopsImpleme
 }
 
 type pipelineRun struct {
-	Id     int64  `json:"id"`
-	State  string `json:"state"`
-	Result string `json:"result"`
-	Url    string `json:"url"`
+	Id     int64     `json:"id"`
+	State  string    `json:"state"`
+	Result runResult `json:"result"`
+	Url    string    `json:"url"`
 	Links  struct {
 		Web struct {
 			Href string `json:"href"`
@@ -57,8 +57,10 @@ type pipelineRun struct {
 	} `json:"_links"`
 }
 
-func (r pipelineRun) webUrl() string {
-	return cmp.Or(r.Links.Web.Href, r.Url, "N/A")
+type runResult string
+
+func (run pipelineRun) webUrl() string {
+	return cmp.Or(run.Links.Web.Href, run.Url, "N/A")
 }
 
 type timelineRecord struct {
@@ -86,25 +88,25 @@ type resources struct {
 	} `json:"repositories"`
 }
 
-func (a azureDevOps) trigger(ctx context.Context, request triggerRequest) (pipelineRun, error) {
-	return http.UnmarshalJsonBody[pipelineRun](a.http.DoRequest(ctx, http.MethodPost, a.runs, append(a.options, http.WithJsonBody(request))...))
+func (ado azureDevOps) trigger(ctx context.Context, request triggerRequest) (pipelineRun, error) {
+	return http.UnmarshalJsonBody[pipelineRun](ado.http.DoRequest(ctx, http.MethodPost, ado.runs, append(ado.options, http.WithJsonBody(request))...))
 }
 
-func (a azureDevOps) run(ctx context.Context, runId int64) (pipelineRun, error) {
-	return http.UnmarshalJsonBody[pipelineRun](a.http.DoRequest(ctx, http.MethodGet, a.runs.JoinPath(strconv.FormatInt(runId, 10)), a.options...))
+func (ado azureDevOps) run(ctx context.Context, runId int64) (pipelineRun, error) {
+	return http.UnmarshalJsonBody[pipelineRun](ado.http.DoRequest(ctx, http.MethodGet, ado.runs.JoinPath(strconv.FormatInt(runId, 10)), ado.options...))
 }
 
-func (a azureDevOps) timeline(ctx context.Context, runId int64) ([]timelineRecord, error) {
+func (ado azureDevOps) timeline(ctx context.Context, runId int64) ([]timelineRecord, error) {
 	timeline, err := http.UnmarshalJsonBody[struct {
 		Records []timelineRecord `json:"records"`
-	}](a.http.DoRequest(ctx, http.MethodGet, a.builds.JoinPath(strconv.FormatInt(runId, 10), "timeline"), a.options...))
+	}](ado.http.DoRequest(ctx, http.MethodGet, ado.builds.JoinPath(strconv.FormatInt(runId, 10), "timeline"), ado.options...))
 	if err != nil {
 		return nil, err
 	}
 	return timeline.Records, nil
 }
 
-func (a azureDevOps) cancel(ctx context.Context, runId int64) error {
-	return http.IgnoreResponse(a.http.DoRequest(ctx, http.MethodPatch, a.builds.JoinPath(strconv.FormatInt(runId, 10)),
-		append(a.options, http.WithJsonBody(map[string]string{"status": "cancelling"}))...))
+func (ado azureDevOps) cancel(ctx context.Context, runId int64) error {
+	return http.IgnoreResponse(ado.http.DoRequest(ctx, http.MethodPatch, ado.builds.JoinPath(strconv.FormatInt(runId, 10)),
+		append(ado.options, http.WithJsonBody(map[string]string{"status": "cancelling"}))...))
 }

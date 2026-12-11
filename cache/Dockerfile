@@ -1,4 +1,4 @@
-FROM nixos/nix:2.34.7@sha256:bf1d938835ab96312f098fa6c2e9cab367728e0aad0646ee3e02a787c80d8fb8 AS build
+FROM nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470 AS build
 
 # The arm64 image builds under QEMU, where the Nix sandbox and its syscall filter fail.
 RUN printf '%s\n' 'experimental-features = nix-command flakes' 'sandbox = false' 'filter-syscalls = false' >> /etc/nix/nix.conf

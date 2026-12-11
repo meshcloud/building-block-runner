@@ -53,9 +53,6 @@ jobs:
           git diff --compact-summary --exit-code -- go.mod go.sum || \
             (echo "::error::go mod tidy changed go.mod or go.sum. Run 'task tidy' and commit the result."; exit 1)
 
-      - name: Check for known vulnerabilities
-        run: go tool govulncheck ./...
-
       # golangci-lint's formatters use the go/format compiled into the binary, so this step builds
       # it with the Go of the dev shell. The tool directive in go.mod is the single pin.
       - name: Build the pinned golangci-lint

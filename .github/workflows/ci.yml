@@ -141,7 +141,6 @@ jobs:
   go-runners-image:
     name: ${{ matrix.app }} - image
     runs-on: ubuntu-latest
-    needs: go-runners-ci
     permissions:
       contents: read
       packages: write

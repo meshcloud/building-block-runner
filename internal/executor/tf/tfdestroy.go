@@ -32,7 +32,7 @@ func (tfcmd *DestroyCommand) destroy(tf Facade) error {
 			return err
 		}
 	}
-	return tf.Destroy(tfcmd.ctx, destroyOptions(tfcmd.tfVersion())...)
+	return tf.Destroy(tfcmd.ctx, destroyOptions(tfcmd.binary.Version)...)
 }
 
 func (tfcmd *DestroyCommand) collectOutputsAndDeleteWorkspace(tf Facade) error {
@@ -44,10 +44,9 @@ func (tfcmd *DestroyCommand) collectOutputsAndDeleteWorkspace(tf Facade) error {
 }
 
 // destroyOptions lets OpenTofu finish a destroy that forgets resources with lifecycle { destroy = false }.
-func destroyOptions(tfVersion string) []tfexec.DestroyOption {
+func destroyOptions(tfVersion *version.Version) []tfexec.DestroyOption {
 	options := []tfexec.DestroyOption{stateLockTimeout()}
-	v, err := version.NewVersion(tfVersion)
-	if err != nil || v.LessThan(suppressForgetErrorsMinVersion) {
+	if tfVersion.LessThan(suppressForgetErrorsMinVersion) {
 		return options
 	}
 	// terraform-exec has no option for this flag; Dir appends it as the last argument.

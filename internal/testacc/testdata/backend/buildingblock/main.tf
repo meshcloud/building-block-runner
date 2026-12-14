@@ -13,6 +13,12 @@ resource "terraform_data" "this" {
   input = "hello"
 }
 
+resource "terraform_data" "forgotten" {
+  lifecycle {
+    destroy = false
+  }
+}
+
 output "text" {
   value = terraform_data.this.output
 }

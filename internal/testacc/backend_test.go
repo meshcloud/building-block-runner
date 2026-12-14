@@ -25,6 +25,7 @@ func TestAccBackend(t *testing.T) {
 		Bootstrap:          tfblockBootstrap(t),
 		ImplementationType: "TERRAFORM",
 		Runner:             runnerproc.Options{ForType: "tf"},
+		TerraformVersion:   "~> 1.12",
 		Vars:               map[string]any{"static_inputs": map[string]string{"state_dir": stateDir}, "pre_run_script": echoBehaviorScript},
 	})
 

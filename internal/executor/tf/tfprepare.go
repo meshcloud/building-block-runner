@@ -27,7 +27,7 @@ func (tfcmd *GenericCmd) prepareSources(ctx context.Context) (Facade, map[string
 	if err := tfcmd.source.Fetch(ctx, tfcmd.cfg); err != nil {
 		return nil, nil, timedOut(ctx, "the git clone", err)
 	}
-	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.source.runDir, "tofu-bin"), tfcmd.tfVersion())
+	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.source.runDir, "tofu-bin"), tfcmd.run.terraform().TerraformVersion)
 	if err != nil {
 		return nil, nil, timedOut(ctx, "the tf install", err)
 	}
@@ -71,7 +71,7 @@ func (tfcmd *GenericCmd) linkKeycloakWifToken() error {
 func (tfcmd *GenericCmd) initWorkspace(ctx context.Context, tf Facade) error {
 	tfcmd.logTofuTo(tf, tfcmd.steps.initTf)
 	if err := tfcmd.init(ctx, tf); err != nil {
-		tfcmd.steps.initTf.Logf("Init with tf %s failed. %s", tfcmd.tfVersion(), initFailedHint)
+		tfcmd.steps.initTf.Logf("Init with tf %s failed. %s", tfcmd.binary.Version, initFailedHint)
 		return err
 	}
 	if err := tfcmd.useWorkspaceIfNeeded(ctx, tf); err != nil {

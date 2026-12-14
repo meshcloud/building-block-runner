@@ -7,12 +7,14 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/terraform-exec/tfexec"
 	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
+	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
 )
 
 func newAsyncCmd(t *testing.T) (*GenericCmd, *statusRecorder) {
@@ -75,6 +77,7 @@ func Test_Destroy_AppliesFirstWhenAsync(t *testing.T) {
 	for _, async := range []bool{true, false} {
 		cmd, _ := newAsyncCmd(t)
 		cmd.run.terraform().Async = async
+		cmd.binary = tfbinary.Binary{Version: version.Must(version.NewVersion("1.12.0"))}
 		tf := &recordingDestroy{}
 
 		require.NoError(t, (&DestroyCommand{GenericCmd: *cmd}).destroy(tf))

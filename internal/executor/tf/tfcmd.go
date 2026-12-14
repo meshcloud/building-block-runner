@@ -64,10 +64,6 @@ type GenericCmd struct {
 	steps                tfSteps
 }
 
-func (tfcmd *GenericCmd) tfVersion() string {
-	return tfcmd.run.terraform().TerraformVersion
-}
-
 func (tfcmd *GenericCmd) planFile() string {
 	return path.Join(tfcmd.moduleDir, "plan.tfplan")
 }
@@ -89,7 +85,7 @@ func timedOut(ctx context.Context, step string, err error) error {
 }
 
 func (tfcmd *GenericCmd) init(ctx context.Context, tf Facade) error {
-	slog.InfoContext(ctx, "running tf init", "version", tfcmd.tfVersion())
+	slog.InfoContext(ctx, "running tf init", "version", tfcmd.binary.Version)
 	if tfcmd.run.terraform().UseMeshHttpBackendFallback {
 		exists, err := tfcmd.detectBackend()
 		if err != nil {

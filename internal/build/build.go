@@ -27,9 +27,13 @@ func init() {
 
 var releaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
+func IsRelease() bool {
+	return releaseVersion.MatchString(Version)
+}
+
 // ImageTag is the tag CI pushes the images of this build with, or empty when it is unknown.
 func ImageTag() string {
-	if releaseVersion.MatchString(Version) {
+	if IsRelease() {
 		return Version
 	}
 	return Revision

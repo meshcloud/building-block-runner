@@ -145,6 +145,10 @@ func (d *Dispatcher) newJob(run dispatcher.Run, runnerType config.RunnerType, te
 	}
 	container := &pod.Spec.Containers[runner]
 	container.Image = withDefaultTag(container.Image, build.ImageTag())
+	// A rebuild of the same commit, e.g. with a newer provider snapshot, reuses its image tag.
+	if container.ImagePullPolicy == "" && !build.IsRelease() {
+		container.ImagePullPolicy = corev1.PullAlways
+	}
 	container.SecurityContext = restrictedSecurityContext()
 	// The usage record is the whole termination message, which must never fall back to the customer's log.
 	container.TerminationMessagePolicy = corev1.TerminationMessageReadFile

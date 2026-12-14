@@ -64,7 +64,8 @@ func newTfRun() dispatcher.Run {
 	return run
 }
 
-func startTestDispatcher(t *testing.T, ctx context.Context, cfg config.Config, jobs ...*batchv1.Job) (*Dispatcher, *fake.Clientset, dispatcher.InitState) {
+// newTestDispatcher leaves Init to the caller: PrependReactor takes no lock, so reactors must be added before Init starts the informers.
+func newTestDispatcher(t *testing.T, ctx context.Context, cfg config.Config, jobs ...*batchv1.Job) (*Dispatcher, *fake.Clientset) {
 	t.Helper()
 	clientset := fake.NewClientset()
 	for _, job := range jobs {
@@ -74,6 +75,12 @@ func startTestDispatcher(t *testing.T, ctx context.Context, cfg config.Config, j
 	d, err := newDispatcher(ctx, cfg, clientset)
 	require.NoError(t, err)
 	d.fetchOidcIssuer = func(context.Context) (string, error) { return "https://issuer.example.com", nil }
+	return d, clientset
+}
+
+func startTestDispatcher(t *testing.T, ctx context.Context, cfg config.Config, jobs ...*batchv1.Job) (*Dispatcher, *fake.Clientset, dispatcher.InitState) {
+	t.Helper()
+	d, clientset := newTestDispatcher(t, ctx, cfg, jobs...)
 	state, err := d.Init(ctx)
 	require.NoError(t, err)
 	return d, clientset, state
@@ -93,9 +100,10 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 	})
 	template.Labels = map[string]string{labelRunnerId: "another-runner", "team": "platform"}
 	template.Spec.BackoffLimit = new(int32(3))
-	d, clientset, _ := startTestDispatcher(t, t.Context(), testConfig(config.JobSpecTemplates{config.RunnerTypeTf: template}))
+	cfg := testConfig(config.JobSpecTemplates{config.RunnerTypeTf: template})
+	d, clientset, _ := startTestDispatcher(t, t.Context(), cfg)
 	run := newTfRun()
-	getSecret := func(run dispatcher.Run) *corev1.Secret {
+	getSecret := func(clientset *fake.Clientset, run dispatcher.Run) *corev1.Secret {
 		secret, err := clientset.CoreV1().Secrets(namespace).Get(t.Context(), "run-json-"+run.Metadata.Uuid, metav1.GetOptions{})
 		require.NoError(t, err)
 		return secret
@@ -153,7 +161,7 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 	})
 
 	t.Run("stores the run in the Secret of the Job", func(t *testing.T) {
-		secret := getSecret(run)
+		secret := getSecret(clientset, run)
 		assert.Equal(t, "Job", secret.OwnerReferences[0].Kind)
 		assert.ElementsMatch(t, []string{runFile, runTokenKey}, slices.Collect(maps.Keys(secret.Data)))
 		assert.Contains(t, string(secret.Data[runFile]), `"runToken":"a-run-token"`)
@@ -165,7 +173,7 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 
 		require.NoError(t, d.Dispatch(t.Context(), withToken, "a-wif-token"))
 
-		assert.Equal(t, "a-wif-token", string(getSecret(withToken).Data[wifTokenKey]))
+		assert.Equal(t, "a-wif-token", string(getSecret(clientset, withToken).Data[wifTokenKey]))
 		job, err := clientset.BatchV1().Jobs(namespace).Get(t.Context(), "runner-"+withToken.Metadata.Uuid, metav1.GetOptions{})
 		require.NoError(t, err)
 		pod := job.Spec.Template.Spec
@@ -188,6 +196,7 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 
 	t.Run("retries a transient create error and takes AlreadyExists for success", func(t *testing.T) {
 		var secretCreates, jobCreates int
+		d, clientset := newTestDispatcher(t, t.Context(), cfg)
 		clientset.PrependReactor("create", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) {
 			secretCreates++
 			return secretCreates == 1, nil, apierrors.NewTooManyRequests("slow down", 0)
@@ -202,21 +211,26 @@ func Test_Dispatch_CreatesAJobWithItsRunInASecret(t *testing.T) {
 			require.NoError(t, clientset.Tracker().Create(create.GetResource(), create.GetObject(), create.GetNamespace()))
 			return true, nil, apierrors.NewServiceUnavailable("timed out after the create")
 		})
+		_, err := d.Init(t.Context())
+		require.NoError(t, err)
 		retried := newTfRun()
 
 		require.NoError(t, d.Dispatch(t.Context(), retried, ""))
 
 		assert.Equal(t, 2, secretCreates)
 		assert.Equal(t, 2, jobCreates)
-		assert.Equal(t, "runner-"+retried.Metadata.Uuid, getSecret(retried).OwnerReferences[0].Name)
+		assert.Equal(t, "runner-"+retried.Metadata.Uuid, getSecret(clientset, retried).OwnerReferences[0].Name)
 	})
 
 	t.Run("fails at once on a permanent create error", func(t *testing.T) {
 		var jobCreates int
+		d, clientset := newTestDispatcher(t, t.Context(), cfg)
 		clientset.PrependReactor("create", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
 			jobCreates++
 			return true, nil, apierrors.NewForbidden(batchv1.Resource("jobs"), "runner", errors.New("quota exceeded"))
 		})
+		_, err := d.Init(t.Context())
+		require.NoError(t, err)
 
 		require.ErrorContains(t, d.Dispatch(t.Context(), newTfRun(), ""), "quota exceeded")
 		assert.Equal(t, 1, jobCreates)
@@ -260,7 +274,7 @@ func Test_Dispatch_TakesTheJobTtlFromTheConfigUnlessTheTemplateSetsIt(t *testing
 }
 
 func Test_Dispatch_MakesEveryJobOfADefinitionAnOwnerOfItsServiceAccount(t *testing.T) {
-	d, clientset, _ := startTestDispatcher(t, t.Context(), testConfig(config.JobSpecTemplates{config.RunnerTypeAll: runnerTemplate(corev1.Container{Image: "ghcr.io/meshcloud/tf-block-runner:main"}, corev1.PodSpec{})}))
+	d, clientset := newTestDispatcher(t, t.Context(), testConfig(config.JobSpecTemplates{config.RunnerTypeAll: runnerTemplate(corev1.Container{Image: "ghcr.io/meshcloud/tf-block-runner:main"}, corev1.PodSpec{})}))
 	// The fake clientset sets no uid, the merge key of owner references.
 	clientset.PrependReactor("create", "jobs", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		job, ok := action.(k8stesting.CreateAction).GetObject().(*batchv1.Job)
@@ -268,6 +282,8 @@ func Test_Dispatch_MakesEveryJobOfADefinitionAnOwnerOfItsServiceAccount(t *testi
 		job.UID = types.UID(job.Name)
 		return false, nil, nil
 	})
+	_, err := d.Init(t.Context())
+	require.NoError(t, err)
 	first, second := newTfRun(), newTfRun()
 
 	require.NoError(t, d.Dispatch(t.Context(), first, ""))

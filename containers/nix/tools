@@ -5,6 +5,7 @@ gh gh
 google-cloud-sdk gcloud gsutil bq
 kubectl kubectl
 kubernetes-helm helm
+meshstack-cli meshstack
 openssl openssl
 python3 python3 python
 stackit-cli stackit

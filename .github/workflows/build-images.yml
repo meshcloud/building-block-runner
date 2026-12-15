@@ -71,7 +71,7 @@ jobs:
             if [ -n "$VERSION" ]; then
               printf '%s\n' "${img}:${VERSION}" "${img}:latest" "${hub}:${VERSION}" "${hub}:latest"
             else
-              printf '%s\n' "${img}:main" "${img}:${GITHUB_SHA}" "${hub}:main" "${hub}:${GITHUB_SHA}"
+              printf '%s\n' "${img}:main" "${img}:${GITHUB_SHA}"
             fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"

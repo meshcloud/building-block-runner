@@ -106,8 +106,8 @@ A fitting `tofu` (or `terraform` if below 1.5.5) binary in `PATH` is used or dow
 The tf images ship the OpenTofu of the nixpkgs-unstable revision that
 [`containers/nix/flake.lock`](containers/nix/flake.lock) pins, on their `PATH`.
 
-The tf images also run `aws`, `az`, `bq`, `crane`, `gcloud`, `gh`, `gsutil`, `helm`, `kubectl`, `openssl`, `python`,
-`python3` and `stackit` from the nixpkgs-unstable revision that [`containers/nix/flake.lock`](containers/nix/flake.lock)
+The tf images also run `aws`, `az`, `bq`, `crane`, `gcloud`, `gh`, `gsutil`, `helm`, `kubectl`, `meshstack`, `openssl`,
+`python`, `python3` and `stackit` from the nixpkgs-unstable revision that [`containers/nix/flake.lock`](containers/nix/flake.lock)
 pins. Each is a wrapper that holds the store path of its package and fetches
 the package from the Nix binary caches, such as cache.nixos.org, on its first call in a pod. That call takes a few
 seconds, and later calls start the program at once. Without access to a binary cache, the call fails and names the store

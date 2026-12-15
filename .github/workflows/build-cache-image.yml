@@ -2,7 +2,7 @@ name: Build Cache Image
 
 env:
   IMAGE: building-block-runner-cache
-  REGISTRY: ghcr.io
+  GHCR_REGISTRY: ghcr.io
   DOCKERHUB_REGISTRY: docker.io
   IMAGE_NAMESPACE: ${{ github.repository_owner }}
 
@@ -67,11 +67,11 @@ jobs:
         env:
           VERSION: ${{ github.ref_name }}
         run: |
-          img="${REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
-          hub="${DOCKERHUB_REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          ghcrImage="${GHCR_REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          dockerhubImage="${DOCKERHUB_REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
           {
             echo "tags<<EOF"
-            printf '%s\n' "${img}:${VERSION}" "${img}:latest" "${hub}:${VERSION}" "${hub}:latest"
+            printf '%s\n' "${ghcrImage}:${VERSION}" "${ghcrImage}:latest" "${dockerhubImage}:${VERSION}" "${dockerhubImage}:latest"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
@@ -81,7 +81,7 @@ jobs:
       - name: Login to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 

@@ -1,7 +1,7 @@
 name: CI
 
 env:
-  REGISTRY: ghcr.io
+  GHCR_REGISTRY: ghcr.io
   IMAGE_NAMESPACE: ${{ github.repository_owner }}
   CGO_ENABLED: "0" # like the images, so building needs no C compiler
   # A pull_request run can also see github.ref == refs/heads/main, e.g. when the PR merges by a push.
@@ -189,15 +189,15 @@ jobs:
           IMAGE: ${{ matrix.app }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          img="${REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
+          ghcrImage="${GHCR_REGISTRY}/${IMAGE_NAMESPACE}/${IMAGE}"
           {
             echo "tags<<EOF"
             if [ "$PUBLISH" = "true" ]; then
               # meshcloud dev pins the images by commit sha. Only releases go to Docker Hub, from build-images.yml.
-              echo "${img}:main"
-              echo "${img}:${GITHUB_SHA}"
+              echo "${ghcrImage}:main"
+              echo "${ghcrImage}:${GITHUB_SHA}"
             else
-              echo "${img}:pr-${PR_NUMBER}"
+              echo "${ghcrImage}:pr-${PR_NUMBER}"
             fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
@@ -209,7 +209,7 @@ jobs:
         if: github.repository_owner == 'meshcloud' && env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 

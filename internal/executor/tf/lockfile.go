@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -40,7 +39,7 @@ func (tfcmd *GenericCmd) checkLockFileSource() error {
 	}
 	var problem string
 	if slices.ContainsFunc(tfcmd.run.Spec.BuildingBlock.Spec.Inputs, func(input client.MeshBuildingBlockRunInput) bool {
-		return input.Type == client.MeshBuildingBlockIOTypeFile && path.Clean(input.Key) == lockFileName
+		return input.Type == client.MeshBuildingBlockIOTypeFile && filepath.Clean(input.Key) == lockFileName
 	}) {
 		problem = fmt.Sprintf("The building block definition enforces the dependency lock file, so the file input %s must not replace the one of the repository.", lockFileName)
 	} else if _, err := os.Stat(filepath.Join(tfcmd.moduleDir, lockFileName)); errors.Is(err, fs.ErrNotExist) {

@@ -2,6 +2,7 @@ package testacc
 
 import (
 	"crypto/rand"
+	"maps"
 	"strings"
 	"testing"
 
@@ -16,13 +17,15 @@ import (
 func TestAccInputs(t *testing.T) {
 	t.Parallel()
 	s := requireSuite(t)
-	deploy := func(t *testing.T, secret, expectedSecret string) harness.Deployment {
+	deploy := func(t *testing.T, secret, expectedSecret string, vars map[string]any) harness.Deployment {
 		t.Helper()
+		caseVars := map[string]any{"secret": secret, "expected_secret": expectedSecret, "env_secret": secret}
+		maps.Copy(caseVars, vars)
 		return harness.Deploy(t, s, harness.Case{
 			Files:              caseFiles(t),
 			ImplementationType: "TERRAFORM",
 			Runner:             runnerproc.Options{ForType: "tf"},
-			Vars:               map[string]any{"secret": secret, "expected_secret": expectedSecret, "env_secret": secret},
+			Vars:               caseVars,
 		})
 	}
 
@@ -30,7 +33,7 @@ func TestAccInputs(t *testing.T) {
 		t.Parallel()
 		secret := rand.Text()
 
-		d := deploy(t, secret, secret)
+		d := deploy(t, secret, secret, nil)
 
 		runLog := d.RequireAction(t, client.BuildingBlockActionNoAction)
 		runUuid := d.LatestRunUuid(t)
@@ -67,7 +70,7 @@ func TestAccInputs(t *testing.T) {
 		wrongSecret := rand.Text()
 		const failedPostcondition = "sensitive input secret does not hold the expected secret."
 
-		d := deploy(t, wrongSecret, rand.Text())
+		d := deploy(t, wrongSecret, rand.Text(), nil)
 
 		runLog := d.RequireAction(t, client.BuildingBlockActionReviewErrors)
 		assert.Contains(t, runLog, failedPostcondition)
@@ -76,5 +79,15 @@ func TestAccInputs(t *testing.T) {
 			return r.Attr("step") == stepExecuteTf && strings.Contains(r.Attr("msg"), failedPostcondition)
 		})
 		d.Runner.Records.AssertNotLoggedAtInfo(t, wrongSecret)
+	})
+
+	t.Run("FileInputOutsideModule", func(t *testing.T) {
+		t.Parallel()
+		secret := rand.Text()
+
+		d := deploy(t, secret, secret, map[string]any{"file_input_key": "../greeting.txt", "purge_on_delete": true})
+
+		runLog := d.RequireAction(t, client.BuildingBlockActionReviewErrors)
+		assert.Contains(t, runLog, "Could not write the file input ../greeting.txt: the key must be a relative path inside the building block folder")
 	})
 }

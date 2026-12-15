@@ -16,6 +16,16 @@ variable "expected_secret" {
   sensitive = true
 }
 
+variable "file_input_key" {
+  type    = string
+  default = "greeting.txt"
+}
+
+variable "purge_on_delete" {
+  type    = bool
+  default = false
+}
+
 variable "env_secret" {
   type      = string
   sensitive = true
@@ -159,7 +169,7 @@ resource "meshstack_building_block_definition" "this" {
         assignment_type = "STATIC"
         argument        = jsonencode(var.name)
       }
-      "greeting.txt" = {
+      (var.file_input_key) = {
         display_name    = "File"
         type            = "FILE"
         assignment_type = "STATIC"
@@ -354,6 +364,7 @@ resource "meshstack_building_block" "this" {
     }
   }
   wait_for_completion = true
+  purge_on_delete     = var.purge_on_delete
   timeouts = {
     create = "10m"
     delete = "5m"

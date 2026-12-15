@@ -345,6 +345,13 @@ func (tfcmd *GenericCmd) buildTfEnv() (map[string]string, error) {
 }
 
 func (tfcmd *GenericCmd) saveInputFiles() (savedFiles int, err error) {
+	moduleRoot, err := os.OpenRoot(tfcmd.moduleDir)
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		_ = moduleRoot.Close()
+	}()
 	for _, input := range tfcmd.run.Spec.BuildingBlock.Spec.Inputs {
 		if input.Type != client.MeshBuildingBlockIOTypeFile {
 			continue
@@ -356,15 +363,16 @@ func (tfcmd *GenericCmd) saveInputFiles() (savedFiles int, err error) {
 			return savedFiles, err
 		}
 
-		vPath := path.Join(tfcmd.moduleDir, input.Key)
-		if _, err := os.Stat(vPath); err == nil {
-			tfcmd.steps.input.Logf("A file with the name '%s' already exists in the working directory and will be overwritten by a file input.", input.Key)
-		} else if !os.IsNotExist(err) {
-			tfcmd.steps.input.Logf("Could not access the file input %s: %v", input.Key, err)
+		existing, err := inputFileTarget(moduleRoot, input.Key)
+		if err != nil {
+			tfcmd.steps.input.Logf("Could not write the file input %s: %v", input.Key, err)
 			return savedFiles, err
 		}
+		if existing {
+			tfcmd.steps.input.Logf("A file with the name '%s' already exists in the working directory and will be overwritten by a file input.", input.Key)
+		}
 
-		slog.InfoContext(tfcmd.ctx, "writing a file input", "file", vPath)
+		slog.InfoContext(tfcmd.ctx, "writing a file input", "file", input.Key)
 		dataUrl := fmt.Sprintf("%v", input.Value)
 		fileContent, err := extractContentFromDataUrl(dataUrl)
 		if err != nil {
@@ -372,7 +380,7 @@ func (tfcmd *GenericCmd) saveInputFiles() (savedFiles int, err error) {
 			return savedFiles, err
 		}
 
-		err = os.WriteFile(vPath, fileContent, 0o600)
+		err = moduleRoot.WriteFile(input.Key, fileContent, 0o600)
 		if err != nil {
 			tfcmd.steps.input.Logf("Could not write the file input %s: %v", input.Key, err)
 			return savedFiles, err
@@ -381,6 +389,28 @@ func (tfcmd *GenericCmd) saveInputFiles() (savedFiles int, err error) {
 		savedFiles++
 	}
 	return savedFiles, nil
+}
+
+// inputFileTarget reports whether the file of a file input exists. A symlink on its path could point at a file that
+// the run must not change, such as the dependency lock file.
+func inputFileTarget(moduleRoot *os.Root, key string) (existing bool, err error) {
+	if !filepath.IsLocal(key) {
+		return false, errors.New("the key must be a relative path inside the building block folder")
+	}
+	target := ""
+	for part := range strings.SplitSeq(filepath.Clean(key), string(filepath.Separator)) {
+		target = filepath.Join(target, part)
+		info, err := moduleRoot.Lstat(target)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return false, fmt.Errorf("%s is a symlink, and a file input must not write through one", target)
+		}
+	}
+	return true, nil
 }
 
 const VarEnvPrefix = "TF_VAR_"

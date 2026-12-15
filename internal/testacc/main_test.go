@@ -38,7 +38,7 @@ const (
 	providerCheckout = "../../../terraform-provider-meshstack"
 )
 
-//go:embed testdata
+//go:embed testdata testdata/*/buildingblock/.terraform.lock.hcl testdata/*/*/buildingblock/.terraform.lock.hcl
 var testdata embed.FS
 
 // suite is nil while the acceptance tests are off.

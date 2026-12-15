@@ -62,10 +62,29 @@ func (tfcmd *GenericCmd) usageRecord(tf Facade) usage.Record {
 }
 
 func lockedProviders(fsys fs.FS) (map[string]string, error) {
-	content, err := fs.ReadFile(fsys, lockFileName)
+	lock, err := readLockFile(fsys)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]string{}, nil
 	} else if err != nil {
+		return nil, err
+	}
+	providers := make(map[string]string, len(lock))
+	for address, provider := range lock {
+		providers[usage.ProviderName(address)] = provider.Version
+	}
+	return providers, nil
+}
+
+type lockedProvider struct {
+	Version     string
+	Constraints string
+	Hashes      []string
+}
+
+// readLockFile maps the full address of each provider, so a registry.terraform.io entry differs from a registry.opentofu.org one.
+func readLockFile(fsys fs.FS) (map[string]lockedProvider, error) {
+	content, err := fs.ReadFile(fsys, lockFileName)
+	if err != nil {
 		return nil, err
 	}
 	file, diags := hclsyntax.ParseConfig(content, lockFileName, hcl.InitialPos)
@@ -74,18 +93,20 @@ func lockedProviders(fsys fs.FS) (map[string]string, error) {
 	}
 	var lock struct {
 		Providers []struct {
-			Address string   `hcl:"address,label"`
-			Version string   `hcl:"version,optional"`
-			Rest    hcl.Body `hcl:",remain"`
+			Address     string   `hcl:"address,label"`
+			Version     string   `hcl:"version,optional"`
+			Constraints string   `hcl:"constraints,optional"`
+			Hashes      []string `hcl:"hashes,optional"`
+			Rest        hcl.Body `hcl:",remain"`
 		} `hcl:"provider,block"`
 		Rest hcl.Body `hcl:",remain"`
 	}
 	if diags := gohcl.DecodeBody(file.Body, nil, &lock); diags.HasErrors() {
 		return nil, diags
 	}
-	providers := make(map[string]string, len(lock.Providers))
+	providers := make(map[string]lockedProvider, len(lock.Providers))
 	for _, provider := range lock.Providers {
-		providers[usage.ProviderName(provider.Address)] = provider.Version
+		providers[provider.Address] = lockedProvider{Version: provider.Version, Constraints: provider.Constraints, Hashes: provider.Hashes}
 	}
 	return providers, nil
 }

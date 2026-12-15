@@ -24,6 +24,7 @@ resource "meshstack_building_block_definition" "this" {
     implementation = {
       terraform = {
         repository_url    = var.repository_url
+        enforce_lock_file = false
         terraform_version = var.terraform_version
         pre_run_script    = file("${path.module}/pre_run.sh")
       }

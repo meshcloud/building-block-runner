@@ -41,6 +41,11 @@ variable "async" {
   default = false
 }
 
+variable "enforce_lock_file" {
+  type    = bool
+  default = false
+}
+
 variable "use_mesh_http_backend_fallback" {
   type    = bool
   default = true
@@ -67,6 +72,7 @@ resource "meshstack_building_block_definition" "this" {
         terraform_version = var.terraform_version
         pre_run_script    = var.pre_run_script
         async             = var.async
+        enforce_lock_file = var.enforce_lock_file
 
         use_mesh_http_backend_fallback = var.use_mesh_http_backend_fallback
       }

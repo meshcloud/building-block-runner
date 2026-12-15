@@ -99,6 +99,9 @@ func (tfcmd *GenericCmd) init(ctx context.Context, tf Facade) error {
 			tfcmd.useWorkspaces = false // the http backend has no workspaces
 		}
 	}
+	if tfcmd.run.terraform().EnforceLockFile {
+		return tfcmd.initWithLockFile(ctx, tf)
+	}
 	return timedOut(ctx, "tf init", tf.Init(ctx, tfexec.Upgrade(true)))
 }
 

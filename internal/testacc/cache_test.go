@@ -53,7 +53,7 @@ func TestAccCache(t *testing.T) {
 		Bootstrap:          tfblockBootstrap(t),
 		ImplementationType: "TERRAFORM",
 		Runner:             runnerproc.Options{ForType: "tf"},
-		Vars:               map[string]any{"pre_run_script": fetchNixPathScript},
+		Vars:               map[string]any{"pre_run_script": fetchNixPathScript, "enforce_lock_file": true},
 	})
 	d.RequireAction(t, client.BuildingBlockActionNoAction)
 	d.DestroyBuildingBlock(t)

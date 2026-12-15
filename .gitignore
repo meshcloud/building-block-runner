@@ -7,6 +7,7 @@ bin/
 
 # Terraform directories
 .terraform*
+!/internal/testacc/testdata/**/.terraform.lock.hcl
 
 # Terraform state files (only relevant if not using remote backend exclusively)
 *.tfstate

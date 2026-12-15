@@ -41,6 +41,7 @@ resource "meshstack_building_block_definition" "this" {
     implementation = {
       terraform = {
         repository_url                 = var.repository_url
+        enforce_lock_file              = false
         terraform_version              = var.terraform_version
         use_mesh_http_backend_fallback = true
         pre_run_script                 = var.pre_run_script

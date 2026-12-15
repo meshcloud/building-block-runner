@@ -2,6 +2,7 @@ package tf
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -32,6 +33,9 @@ func (tfcmd *GenericCmd) prepareSources(ctx context.Context) (Facade, map[string
 		return nil, nil, timedOut(ctx, "the tf install", err)
 	}
 	tfcmd.binary = binary
+	if err = tfcmd.checkLockFileSource(); err != nil {
+		return nil, nil, err
+	}
 	tf, err := NewFacade(tfcmd.moduleDir, binary, tfcmd.cfg.AbortGrace.Duration)
 	if err != nil {
 		return nil, nil, err
@@ -70,8 +74,14 @@ func (tfcmd *GenericCmd) linkKeycloakWifToken() error {
 
 func (tfcmd *GenericCmd) initWorkspace(ctx context.Context, tf Facade) error {
 	tfcmd.logTofuTo(tf, tfcmd.steps.initTf)
-	if err := tfcmd.init(ctx, tf); err != nil {
-		tfcmd.steps.initTf.Logf("Init with tf %s failed. %s", tfcmd.binary.Version, initFailedHint)
+	if err := tfcmd.init(ctx, tf); errors.Is(err, errLockFileChanged) || errors.Is(err, errLockFileWithoutHashes) {
+		return err
+	} else if err != nil {
+		hint := initFailedHint
+		if tfcmd.run.terraform().EnforceLockFile {
+			hint += ". " + tfcmd.lockFileFix("Regenerate")
+		}
+		tfcmd.steps.initTf.Logf("Init with tf %s failed. %s", tfcmd.binary.Version, hint)
 		return err
 	}
 	if err := tfcmd.useWorkspaceIfNeeded(ctx, tf); err != nil {

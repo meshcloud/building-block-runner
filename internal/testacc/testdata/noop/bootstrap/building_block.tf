@@ -33,6 +33,7 @@ resource "meshstack_building_block_definition" "this" {
     implementation = {
       terraform = {
         repository_url    = "https://github.com/meshcloud/meshstack-hub.git"
+        enforce_lock_file = false
         repository_path   = "modules/meshstack/noop/buildingblock"
         ref_name          = "main"
         terraform_version = var.terraform_version

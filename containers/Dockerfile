@@ -3,7 +3,7 @@ ARG BINARY=builder
 # snapshot runs the meshstack provider of the provider's main for every module, which only images of main do.
 ARG MESHSTACK_PROVIDER=released
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:cf40e1b34de12ac6ed54971f02603801f1ae6071e4cf469d34af8b5f7ac5be3b AS builder
 
 RUN apk add --no-cache git
 

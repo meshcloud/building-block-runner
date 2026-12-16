@@ -162,7 +162,7 @@ func (p *Pipeline) withToken(ctx context.Context, token string) client.Client {
 	return client.New(ctx, p.meshStack.Endpoint, executor.NewHttpClient(), http.BearerToken(token))
 }
 
-// listBuildingBlocks reads meshStack with the run's API token as a workflow would, before the final status revokes it.
+// listBuildingBlocks reads meshStack with the run's API token as a workflow would.
 func (p *Pipeline) listBuildingBlocks(ctx context.Context, params map[string]string) error {
 	token, found := params["MESHSTACK_API_TOKEN"]
 	if !found {

@@ -79,6 +79,7 @@ func TestAccAsyncTf(t *testing.T) {
 
 		pc.assertMockStep(t, executor.StatusSucceeded)
 		pc.assertHandedOver(t)
+		assert.Equal(t, "triggered", pc.Output[string](t, "text"), "the tf outputs reach meshStack after the pipeline ended the run")
 	})
 }
 

@@ -77,7 +77,7 @@ k8s:
           spec:
             initContainers:
               - name: meshfed-api
-                image: alpine/socat:1.8.0.3
+                image: alpine/socat:1.8.0.3@sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e
                 restartPolicy: Always
                 args: ["TCP-LISTEN:8080,fork,reuseaddr,bind=127.0.0.1", "TCP:host.minikube.internal:8080"]
                 resources:

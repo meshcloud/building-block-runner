@@ -3,8 +3,12 @@
 set -euo pipefail
 
 image=${1:?usage: test-image.sh <image>}
-tofu_image=ghcr.io/opentofu/opentofu:1.13.11@sha256:5223c0208298aa2af371ed072cb2401b60823c5508e56060d0b89d60c19a691f
-prometheus_image=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+test_images="$(dirname "$0")/test-images.Dockerfile"
+image_of_stage() {
+  awk -v stage="$1" '$1 == "FROM" && $NF == stage { print $2 }' "${test_images}"
+}
+tofu_image=$(image_of_stage tofu)
+prometheus_image=$(image_of_stage prometheus)
 null_version=3.2.4
 # The hello-2.12.3 source tarball, which TestAccCache substitutes as well.
 narinfo=wj7phsmi7ncidl8k00p489krqss7n9sd.narinfo

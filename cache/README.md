@@ -166,7 +166,9 @@ The flake in this directory builds the cache. `packages.<system>.default` is the
 `github:meshcloud/building-block-runner?dir=cache`. The [`Dockerfile`](Dockerfile) builds the image from the flake.
 
 [`test-image.sh`](test-image.sh) starts an image the way a cluster runs it and checks every route, a `tofu init`
-through the cache and `/metrics`. It needs docker, curl and jq:
+through the cache and `/metrics`. It needs docker, curl and jq. It runs the tofu and Prometheus images that
+[`test-images.Dockerfile`](test-images.Dockerfile) names. Nothing builds that file; it exists so that Dependabot
+updates these images:
 
 ```sh
 docker buildx build --load -t runner-cache:test cache

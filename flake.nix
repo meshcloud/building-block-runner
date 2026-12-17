@@ -18,7 +18,7 @@
           export GOROOT="${pkgs.go_1_27}/share/go"
           # With auto, a newer go line in go.mod would download and run another Go than this one.
           export GOTOOLCHAIN=local
-        '' + (if pkgs.stdenv.isDarwin then ''
+        '' + (if pkgs.stdenv.hostPlatform.isDarwin then ''
           # getting rid of "warning: unhandled Platform key FamilyDisplayName" on macOS
           unset DEVELOPER_DIR
         '' else "");

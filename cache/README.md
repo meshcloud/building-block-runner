@@ -14,11 +14,14 @@ tagged with the release version and `latest`.
 Only the `tf` runner uses the cache. Set `tf.cacheEndpoint` (env `RUNNER_TF_CACHE_ENDPOINT`) on the runner to the URL
 of the cache. A run-controller passes it on to its Jobs. At the start of each tf run, the runner:
 
-1. writes a tofu CLI config file that points both provider registries at the cache. The file keeps the content of the
+1. calls `GET /nix/nix-cache-info` on the cache. When the cache does not answer with a 2xx status within 1 second, the
+   runner logs a warning with the endpoint and the error, and skips the next two steps. Tofu and Nix then download from
+   their public sources.
+2. writes a tofu CLI config file that points both provider registries at the cache. The file keeps the content of the
    file in `TF_CLI_CONFIG_FILE`, if one is set.
-2. adds the cache to `extra-substituters` in `NIX_CONFIG`.
+3. adds the cache to `extra-substituters` in `NIX_CONFIG`.
 
-The runner does not check whether the cache is up. While the cache is down, `tofu init` fails in every run that uses it.
+A cache that goes down after this check still fails the `tofu init` of the run.
 
 ## What it caches
 

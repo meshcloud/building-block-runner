@@ -1,7 +1,7 @@
 {
   description = "runner-cache: an nginx that caches the providers and Nix packages of tf runs";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs = { self, nixpkgs }:
     let

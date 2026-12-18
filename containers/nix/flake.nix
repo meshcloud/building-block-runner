@@ -1,7 +1,7 @@
 {
   description = "The nixpkgs that the tf image pins as the registry entry nixpkgs";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs = _: { };
 }

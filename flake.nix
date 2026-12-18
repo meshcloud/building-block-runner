@@ -3,16 +3,14 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
     runner-cache.url = "path:./cache";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-unstable, flake-utils, runner-cache }:
+  outputs = { self, nixpkgs, flake-utils, runner-cache }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
-        pkgsUnstable = import nixpkgs-unstable { inherit system; };
 
         shell_hook = ''
           export GOROOT="${pkgs.go_1_27}/share/go"
@@ -29,8 +27,7 @@
           # No golangci-lint here: it is a tool directive in go.mod, built by `task lint`.
           pkgs.go-task
           pkgs.shellcheck
-          # The channel of the tofu in the tf images.
-          pkgsUnstable.opentofu
+          pkgs.opentofu
           pkgs.minikube
           # The acceptance tests run cache/runner-cache.sh with it.
           runner-cache.packages.${system}.nginx

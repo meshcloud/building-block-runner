@@ -93,5 +93,5 @@ tasks:
     vars:
       COVER_ARGS: '{{if .GOCOVERDIR}}-cover -coverpkg=./...{{end}}'
     cmds:
-      - go build {{.COVER_ARGS}} -o bin/runner ./cmd/runner
+      - mkdir -p bin && tmp=$(mktemp bin/runner.XXXXXX) && go build {{.COVER_ARGS}} -o "$tmp" ./cmd/runner && mv -f "$tmp" bin/runner
       - bin/runner {{.CLI_ARGS}}

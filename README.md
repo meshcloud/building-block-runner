@@ -61,6 +61,17 @@ The runner will then poll meshStack for pending runs and execute them.
 For deployment guides, see the [meshStack documentation](https://docs.meshcloud.io/guides/platform-ecosystem/how-to-run-building-block-runners/).
 We highly recommend creating a new runner via the meshStack UI as it will fully explain and generate the configuration for you.
 
+### Verifying an image
+
+Each image that CI pushes to GHCR, and to Docker Hub for a release, has a signed build provenance attestation.
+It shows which workflow built the image and from which commit. Check it with the GitHub CLI:
+
+```bash
+gh attestation verify oci://ghcr.io/meshcloud/building-block-runner:v1.2.3 --repo meshcloud/building-block-runner
+```
+
+Add `--source-ref refs/tags/v1.2.3` to also check that the build ran for that release tag.
+
 ## Configuration
 
 The runner reads `runner-config.yml` in its working directory, which is `/app` in every image, or the file that

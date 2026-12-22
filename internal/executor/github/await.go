@@ -102,7 +102,7 @@ func (w *workflow) findRun(ctx context.Context) (int64, error) {
 	for range findAttempts {
 		runs, err := http.UnmarshalJsonBody[struct {
 			WorkflowRuns []workflowRun `json:"workflow_runs"`
-		}](w.client.DoRequest(ctx, http.MethodGet, w.repo.JoinPath("actions", "workflows", w.file, "runs"),
+		}](w.client.DoRequest(ctx, http.MethodGet, w.repo.JoinPath("actions", "workflows", url.PathEscape(w.file), "runs"),
 			http.WithUrlQuery(map[string]int{"per_page": 5})))
 		if err != nil {
 			slog.WarnContext(ctx, "could not list the GitHub workflow runs, trying again", "workflow", w.file, "error", err)

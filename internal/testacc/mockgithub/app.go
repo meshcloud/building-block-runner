@@ -29,7 +29,7 @@ const (
 	owner           = "meshcloud-testacc"
 	repository      = "building-block"
 	workflowFile    = "apply.yml"
-	DestroyWorkflow = "destroy.yml"
+	DestroyWorkflow = "destroy 100%.yml"
 	Job             = "deploy"
 )
 

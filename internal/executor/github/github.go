@@ -113,7 +113,7 @@ func (w *workflow) dispatch(ctx context.Context, run executor.Run) (int64, error
 	w.client = newClient(baseUrl, token)
 
 	w.dispatched = time.Now()
-	answer, err := http.ReadAllBody(w.client.DoRequest(ctx, http.MethodPost, w.repo.JoinPath("actions", "workflows", w.file, "dispatches"),
+	answer, err := http.ReadAllBody(w.client.DoRequest(ctx, http.MethodPost, w.repo.JoinPath("actions", "workflows", url.PathEscape(w.file), "dispatches"),
 		http.WithJsonBody(map[string]any{
 			"ref":                w.impl.Branch,
 			"inputs":             inputs,

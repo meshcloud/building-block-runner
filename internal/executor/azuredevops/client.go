@@ -31,6 +31,7 @@ func newAzureDevOps(implementation client.MeshBuildingBlockRunAzureDevopsImpleme
 		return azureDevOps{}, fmt.Errorf("the Azure DevOps base URL %q: %w", implementation.AzureDevOpsBaseUrl, err)
 	}
 	project := baseUrl.JoinPath(url.PathEscape(implementation.Organization), url.PathEscape(implementation.Project))
+	// A pipeline run is a build with the same id, and only the Build API has its timeline and cancel.
 	return azureDevOps{
 		http:   executor.NewHttpClient(),
 		runs:   project.JoinPath("_apis", "pipelines", url.PathEscape(implementation.PipelineId), "runs"),
@@ -93,13 +94,13 @@ func (ado azureDevOps) trigger(ctx context.Context, request triggerRequest) (pip
 }
 
 func (ado azureDevOps) run(ctx context.Context, runId int64) (pipelineRun, error) {
-	return http.UnmarshalJsonBody[pipelineRun](ado.http.DoRequest(ctx, http.MethodGet, ado.runs.JoinPath(strconv.FormatInt(runId, 10)), ado.options...)) //nolint:gosec // an integer id needs no escaping
+	return http.UnmarshalJsonBody[pipelineRun](ado.http.DoRequest(ctx, http.MethodGet, buildRunUrl(ado.runs, runId), ado.options...))
 }
 
 func (ado azureDevOps) timeline(ctx context.Context, runId int64) ([]timelineRecord, error) {
 	timeline, err := http.UnmarshalJsonBody[struct {
 		Records []timelineRecord `json:"records"`
-	}](ado.http.DoRequest(ctx, http.MethodGet, ado.build(runId).JoinPath("timeline"), ado.options...))
+	}](ado.http.DoRequest(ctx, http.MethodGet, buildRunUrl(ado.builds, runId).JoinPath("timeline"), ado.options...))
 	if err != nil {
 		return nil, err
 	}
@@ -107,10 +108,10 @@ func (ado azureDevOps) timeline(ctx context.Context, runId int64) ([]timelineRec
 }
 
 func (ado azureDevOps) cancel(ctx context.Context, runId int64) error {
-	return http.IgnoreResponse(ado.http.DoRequest(ctx, http.MethodPatch, ado.build(runId),
+	return http.IgnoreResponse(ado.http.DoRequest(ctx, http.MethodPatch, buildRunUrl(ado.builds, runId),
 		append(ado.options, http.WithJsonBody(map[string]string{"status": "cancelling"}))...))
 }
 
-func (ado azureDevOps) build(runId int64) *url.URL {
-	return ado.builds.JoinPath(strconv.FormatInt(runId, 10)) //nolint:gosec // an integer id needs no escaping
+func buildRunUrl(base *url.URL, runId int64) *url.URL {
+	return base.JoinPath(strconv.FormatInt(runId, 10)) //nolint:gosec // an integer id needs no escaping
 }

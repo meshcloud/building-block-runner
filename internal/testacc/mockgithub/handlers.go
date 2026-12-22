@@ -59,7 +59,11 @@ func (a App) dispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if unexpected := a.unexpectedInputs(body.Inputs); len(unexpected) > 0 {
-		names, _ := json.Marshal(unexpected)
+		names, err := json.Marshal(unexpected)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 		mockpipeline.WriteJson(w, http.StatusUnprocessableEntity, map[string]any{"message": "Unexpected inputs provided: " + string(names)})
 		return
 	}

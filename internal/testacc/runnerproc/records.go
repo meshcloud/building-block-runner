@@ -3,6 +3,7 @@ package runnerproc
 import (
 	"bufio"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -17,7 +18,10 @@ import (
 type Record map[string]any
 
 func (r Record) String() string {
-	encoded, _ := json.Marshal(r)
+	encoded, err := json.Marshal(r)
+	if err != nil {
+		return fmt.Sprint(map[string]any(r))
+	}
 	return string(encoded)
 }
 

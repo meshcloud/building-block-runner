@@ -93,13 +93,13 @@ func (ado azureDevOps) trigger(ctx context.Context, request triggerRequest) (pip
 }
 
 func (ado azureDevOps) run(ctx context.Context, runId int64) (pipelineRun, error) {
-	return http.UnmarshalJsonBody[pipelineRun](ado.http.DoRequest(ctx, http.MethodGet, ado.runs.JoinPath(strconv.FormatInt(runId, 10)), ado.options...))
+	return http.UnmarshalJsonBody[pipelineRun](ado.http.DoRequest(ctx, http.MethodGet, ado.runs.JoinPath(strconv.FormatInt(runId, 10)), ado.options...)) //nolint:gosec // an integer id needs no escaping
 }
 
 func (ado azureDevOps) timeline(ctx context.Context, runId int64) ([]timelineRecord, error) {
 	timeline, err := http.UnmarshalJsonBody[struct {
 		Records []timelineRecord `json:"records"`
-	}](ado.http.DoRequest(ctx, http.MethodGet, ado.builds.JoinPath(strconv.FormatInt(runId, 10), "timeline"), ado.options...))
+	}](ado.http.DoRequest(ctx, http.MethodGet, ado.build(runId).JoinPath("timeline"), ado.options...))
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +107,10 @@ func (ado azureDevOps) timeline(ctx context.Context, runId int64) ([]timelineRec
 }
 
 func (ado azureDevOps) cancel(ctx context.Context, runId int64) error {
-	return http.IgnoreResponse(ado.http.DoRequest(ctx, http.MethodPatch, ado.builds.JoinPath(strconv.FormatInt(runId, 10)),
+	return http.IgnoreResponse(ado.http.DoRequest(ctx, http.MethodPatch, ado.build(runId),
 		append(ado.options, http.WithJsonBody(map[string]string{"status": "cancelling"}))...))
+}
+
+func (ado azureDevOps) build(runId int64) *url.URL {
+	return ado.builds.JoinPath(strconv.FormatInt(runId, 10)) //nolint:gosec // an integer id needs no escaping
 }

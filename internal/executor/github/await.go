@@ -159,7 +159,7 @@ func (steps jobSteps) report(reporter *executor.Reporter, job workflowJob) {
 }
 
 func (w *workflow) runUrl(runId int64) *url.URL {
-	return w.repo.JoinPath("actions", "runs", strconv.FormatInt(runId, 10))
+	return w.repo.JoinPath("actions", "runs", strconv.FormatInt(runId, 10)) //nolint:gosec // an integer id needs no escaping
 }
 
 func isNotFound(err error) bool {

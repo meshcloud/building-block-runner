@@ -106,7 +106,12 @@ func DecodeBody[T any](w http.ResponseWriter, r *http.Request, message string) (
 }
 
 func WriteJson(w http.ResponseWriter, status int, body any) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, body)
+	_, _ = w.Write(encoded)
 }

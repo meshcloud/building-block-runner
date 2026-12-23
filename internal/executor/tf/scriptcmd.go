@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/meshcloud/building-block-runner/v2/internal/executor"
 )
 
 type ScriptParams struct {
@@ -25,8 +28,7 @@ type ScriptParams struct {
 }
 
 type ScriptResult struct {
-	UserMessage   string
-	SystemMessage string
+	UserMessage string
 	// Failure is the error of a script that ran and failed; RunScript returns an error only when the script could not run.
 	Failure  error
 	ExitCode int
@@ -49,14 +51,16 @@ func RunScript(ctx context.Context, params ScriptParams) (ScriptResult, error) {
 	environmentVariables := buildScriptEnvironmentVariables(params.TerraformBinDir, userMsgPath, params.ExtraEnv)
 	cmd := buildScriptCmd(ctx, params, scriptPath, environmentVariables)
 
-	outputBytes, runErr := cmd.CombinedOutput()
+	output := executor.NewStepLogWriter(ctx, slog.LevelInfo)
+	cmd.Stdout = output
+	cmd.Stderr = output
+	runErr := cmd.Run()
+	_ = output.Close()
 	exitCode := extractExitCode(runErr)
-	userMsg := readUserMsgFile(userMsgPath)
 
 	result := ScriptResult{
-		UserMessage:   userMsg,
-		SystemMessage: string(outputBytes),
-		ExitCode:      exitCode,
+		UserMessage: readUserMsgFile(userMsgPath),
+		ExitCode:    exitCode,
 	}
 	if runErr != nil {
 		result.Failure = fmt.Errorf("%s script failed with exit code %d: %w", params.Name, exitCode, runErr)

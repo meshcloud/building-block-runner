@@ -568,9 +568,6 @@ func (tfcmd *GenericCmd) runPreRunScript(ctx context.Context, extraEnv map[strin
 		slog.InfoContext(ctx, result.UserMessage)
 	}
 
-	if result.SystemMessage != "" {
-		slog.InfoContext(ctx, result.SystemMessage)
-	}
 	slog.InfoContext(ctx, fmt.Sprintf("pre-run script exited with code %d", result.ExitCode))
 
 	return result.UserMessage, result.Failure

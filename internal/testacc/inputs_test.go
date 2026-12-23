@@ -88,6 +88,6 @@ func TestAccInputs(t *testing.T) {
 		d := deploy(t, secret, secret, map[string]any{"file_input_key": "../greeting.txt", "purge_on_delete": true})
 
 		runLog := d.RequireAction(t, client.BuildingBlockActionReviewErrors)
-		assert.Contains(t, runLog, "Could not write the file input ../greeting.txt: the key must be a relative path inside the building block folder")
+		assert.Contains(t, runLog, `Could not write the file input ../greeting.txt error="the key must be a relative path inside the building block folder"`)
 	})
 }

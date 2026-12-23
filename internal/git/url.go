@@ -80,3 +80,15 @@ func (u RepositoryUrl) Anonymous() bool {
 func (u RepositoryUrl) http() bool {
 	return u.parsed.Scheme == "https" || u.parsed.Scheme == "http"
 }
+
+// secrets are old/new pairs for a strings.Replacer that mask git's output as String masks the URL.
+func (u RepositoryUrl) secrets() []string {
+	user := u.parsed.User
+	if !u.http() || user == nil {
+		return nil
+	}
+	if password, hasPassword := user.Password(); hasPassword {
+		return []string{password, masked}
+	}
+	return []string{user.String() + "@", masked + "@", user.Username() + "@", masked + "@"}
+}

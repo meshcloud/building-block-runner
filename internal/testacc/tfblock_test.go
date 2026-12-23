@@ -85,6 +85,57 @@ func TestAccTfBlock(t *testing.T) {
 		}
 	})
 
+	t.Run("AnonymousClone", func(t *testing.T) {
+		t.Parallel()
+		const hubUrl = "https://github.com/meshcloud/meshstack-hub.git"
+		// The hub root of this commit has no .tf file, so the run fails at apply once the sources are in.
+		const hubCommit = "d915d74922fd254db1512669adbc4e281354d2b7"
+
+		d := harness.Deploy(t, s, tfBlockCase(t, map[string]any{"repository_url": hubUrl, "ref_name": hubCommit, "purge_on_delete": true}))
+
+		runLog := d.RequireAction(t, client.BuildingBlockActionReviewErrors)
+		assert.Contains(t, runLog, "## Prepare Run and download Sources "+succeeded)
+		assert.Contains(t, runLog, "Cloned "+hubUrl+".")
+		assert.NotContains(t, runLog, "failed in attempt")
+	})
+
+	t.Run("AnonymousCloneRefused", func(t *testing.T) {
+		t.Parallel()
+		const missingUrl = "https://github.com/meshcloud/building-block-runner-testacc-missing.git"
+
+		d := harness.Deploy(t, s, tfBlockCase(t, map[string]any{"repository_url": missingUrl, "purge_on_delete": true}))
+
+		runLog := d.RequireAction(t, client.BuildingBlockActionReviewErrors)
+		assert.Contains(t, runLog, "github.com refused anonymous access")
+		assert.Contains(t, runLog, "git clone of "+missingUrl+" failed in attempt 4 of 4")
+		assert.NotContains(t, runLog, "terminal prompts disabled")
+	})
+
+	t.Run("TokenCloneFailsFastAndMasksToken", func(t *testing.T) {
+		t.Parallel()
+		const token = "ghp_testaccFakeToken0123456789"
+		const missingPath = "github.com/meshcloud/building-block-runner-testacc-missing.git"
+
+		for _, c := range []struct{ name, userinfo, logged string }{
+			// git prints a token in the user name when it cannot ask for the password.
+			{name: "user", userinfo: token, logged: "xxxxx"},
+			{name: "password", userinfo: "x-access-token:" + token, logged: "x-access-token:xxxxx"},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				t.Parallel()
+
+				d := harness.Deploy(t, s, tfBlockCase(t, map[string]any{"repository_url": "https://" + c.userinfo + "@" + missingPath, "purge_on_delete": true}))
+
+				runLog := d.RequireAction(t, client.BuildingBlockActionReviewErrors)
+				assert.Contains(t, runLog, "git clone of https://"+c.logged+"@"+missingPath+" failed in attempt 1 of 4")
+				assert.NotContains(t, runLog, "attempt 2 of 4")
+				assert.NotContains(t, runLog, "refused anonymous access")
+				assert.NotContains(t, runLog, token)
+				d.Runner.Records.AssertNotLoggedAtInfo(t, token)
+			})
+		}
+	})
+
 	// Pins the known hazard that meshfed commits a claim before it answers, so a claim that times out loses its run.
 	t.Run("SlowClaimAnswerLosesRun", func(t *testing.T) {
 		t.Parallel()

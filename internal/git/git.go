@@ -79,12 +79,16 @@ func clone(ctx context.Context, url RepositoryUrl, dir string, opts CloneOptions
 		var stderr bytes.Buffer
 		cmd := opts.command(ctx, &stderr, "", "clone", "--quiet", "--", url.raw, dir)
 		err := cmd.Run()
-		logLines(ctx, stderr.String())
+		refused := url.Anonymous() && containsAny(stderr.String(), refusals)
+		logOutput(ctx, url, stderr.String(), refused)
 		if err == nil {
 			return nil
 		}
+		if refused {
+			slog.InfoContext(ctx, url.Host()+" refused anonymous access: the repository is private, does not exist, or the host throttles anonymous clones.")
+		}
 		slog.InfoContext(ctx, fmt.Sprintf("git clone of %s failed in attempt %d of %d: %v", url, attempt, opts.Attempts, err))
-		if attempt >= opts.Attempts || !isTransient(stderr.String()) {
+		if attempt >= opts.Attempts || !refused && !isTransient(stderr.String()) {
 			return err
 		}
 		select {
@@ -96,23 +100,31 @@ func clone(ctx context.Context, url RepositoryUrl, dir string, opts CloneOptions
 	}
 }
 
-func logLines(ctx context.Context, output string) {
+// logOutput masks the credentials of url, which git prints when it cannot ask for a password, and drops git's prompt
+// failure of a refused anonymous clone, as it reads like missing credentials.
+func logOutput(ctx context.Context, url RepositoryUrl, output string, refused bool) {
+	mask := strings.NewReplacer(url.secrets()...)
 	for line := range strings.Lines(output) {
-		slog.InfoContext(ctx, strings.TrimRight(line, "\r\n"))
+		if refused && strings.Contains(line, "terminal prompts disabled") {
+			continue
+		}
+		slog.InfoContext(ctx, mask.Replace(strings.TrimRight(line, "\r\n")))
 	}
 }
 
 var (
-	permanentFailures = []string{
-		"authentication failed", "could not read username", "invalid username or password", "permission denied",
-		"host key verification failed", "repository not found", "does not appear to be a git repository",
-		"returned error: 401", "returned error: 403", "returned error: 404",
+	refusals = []string{
+		"authentication failed", "could not read username", "could not read password", "invalid username or password",
+		"repository not found", "returned error: 401", "returned error: 403", "returned error: 404",
 	}
+	permanentFailures = slices.Concat(refusals, []string{
+		"permission denied", "host key verification failed", "does not appear to be a git repository",
+	})
 	transientFailures = []string{
 		"could not resolve host", "temporary failure in name resolution", "timed out", "connection reset",
 		"connection refused", "connection closed", "broken pipe", "early eof", "the remote end hung up unexpectedly",
 		"rpc failed", "operation too slow", "transfer closed", "unexpected disconnect", "returned error: 5",
-		"kex_exchange_identification", "ssl_read", "gnutls",
+		"kex_exchange_identification", "ssl_read", "gnutls", "expected flush after ref listing",
 	}
 )
 

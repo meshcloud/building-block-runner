@@ -490,7 +490,7 @@ func Test_setEnvWith_DoesNotOverwriteExistingMeshStackRunVarsFile(t *testing.T) 
 
 func Test_buildTfEnv_WithMeshBackendFallbackAndRunToken_SetsTfHttpBasicAuthEnv(t *testing.T) {
 	uut := makeTestGenericCmd(t)
-	uut.run.terraform().UseMeshHttpBackendFallback = true
+	uut.run.implementation().UseMeshHttpBackendFallback = true
 	uut.run.Spec.RunToken = "ephemeral-run-token"
 
 	capturedEnv, err := uut.buildTfEnv(t.Context())
@@ -503,7 +503,7 @@ func Test_buildTfEnv_WithMeshBackendFallbackAndRunToken_SetsTfHttpBasicAuthEnv(t
 
 func Test_buildTfEnv_WithoutMeshBackendFallback_DoesNotSetTfHttpBasicAuthEnv(t *testing.T) {
 	uut := makeTestGenericCmd(t)
-	uut.run.terraform().UseMeshHttpBackendFallback = false
+	uut.run.implementation().UseMeshHttpBackendFallback = false
 	uut.run.Spec.RunToken = "ephemeral-run-token"
 
 	capturedEnv, err := uut.buildTfEnv(t.Context())
@@ -512,7 +512,7 @@ func Test_buildTfEnv_WithoutMeshBackendFallback_DoesNotSetTfHttpBasicAuthEnv(t *
 	assert.NotContains(t, capturedEnv, "TF_HTTP_USERNAME")
 	assert.NotContains(t, capturedEnv, "TF_HTTP_PASSWORD")
 
-	uut.run.terraform().UseMeshHttpBackendFallback = true
+	uut.run.implementation().UseMeshHttpBackendFallback = true
 	uut.run.Spec.RunToken = ""
 
 	capturedEnv, err = uut.buildTfEnv(t.Context())

@@ -27,7 +27,7 @@ func newRun(executorRun executor.Run) (run, error) {
 	return run{Run: executorRun, behavior: behavior}, nil
 }
 
-func (r run) terraform() *client.MeshBuildingBlockRunTerraformImplementation {
+func (r run) implementation() *client.MeshBuildingBlockRunTerraformImplementation {
 	return r.Spec.Definition.Spec.Implementation.Terraform
 }
 

@@ -35,11 +35,11 @@ func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config)
 		return err
 	}
 	moduleDir := filepath.Join(runDir, cloneDir)
-	if path := run.terraform().RepositoryPath; path != nil {
+	if path := run.implementation().RepositoryPath; path != nil {
 		moduleDir = filepath.Join(moduleDir, *path)
 	}
 	r := run.Reporter
-	async := run.terraform().Async
+	async := run.implementation().Async
 	steps := declareSteps(r, run.behavior, async)
 	tfCommand := newCmd(GenericCmd{
 		ctx:                  ctx,

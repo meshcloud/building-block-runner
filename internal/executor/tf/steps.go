@@ -60,7 +60,7 @@ func (tfcmd *GenericCmd) runPhases(phases ...phase) error {
 			return err
 		}
 	}
-	if tfcmd.run.terraform().Async {
+	if tfcmd.run.implementation().Async {
 		tfcmd.reporter.HandOver()
 	}
 	return nil

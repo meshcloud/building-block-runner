@@ -30,7 +30,7 @@ func (tfcmd *DestroyCommand) destroy(ctx context.Context, tf Facade) error {
 	flush := logTofuTo(ctx, tf)
 	defer flush()
 	// A destroy sees the inputs of the last apply, so the apply hands this run's token to the pipeline the destroy starts.
-	if tfcmd.run.terraform().Async {
+	if tfcmd.run.implementation().Async {
 		if err := tf.Apply(ctx, stateLockTimeout()); err != nil {
 			return err
 		}

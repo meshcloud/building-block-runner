@@ -34,7 +34,7 @@ func (tfcmd *GenericCmd) lockFileFix(verb string) string {
 
 // checkLockFileSource runs before the inputs are written, so the lock file it finds comes from the repository.
 func (tfcmd *GenericCmd) checkLockFileSource() error {
-	if !tfcmd.run.terraform().EnforceLockFile {
+	if !tfcmd.run.implementation().EnforceLockFile {
 		return nil
 	}
 	var problem string

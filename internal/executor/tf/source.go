@@ -20,7 +20,7 @@ const (
 
 // gitOptions configures the clone of a run and tofu's module fetches.
 func (r run) gitOptions(runDir string, cfg tfconfig.Config) git.Options {
-	implementation := r.terraform()
+	implementation := r.implementation()
 	var privateKey string
 	if implementation.SshPrivateKey != nil {
 		privateKey = *implementation.SshPrivateKey
@@ -40,7 +40,7 @@ func (r run) gitOptions(runDir string, cfg tfconfig.Config) git.Options {
 
 // fetchSources needs no cleanup of its clone, as the parent removes the run dir.
 func (tfcmd *GenericCmd) fetchSources(ctx context.Context) error {
-	implementation := tfcmd.run.terraform()
+	implementation := tfcmd.run.implementation()
 	url, err := git.ParseRepositoryUrl(implementation.RepositoryUrl)
 	if err != nil {
 		slog.InfoContext(ctx, "The repository URL of the building block definition is invalid.", "error", err)

@@ -33,7 +33,7 @@ func (tfcmd *GenericCmd) prepareSources(ctx context.Context) (Facade, map[string
 	if err := tfcmd.fetchSources(ctx); err != nil {
 		return nil, nil, timedOut(ctx, "the git clone", err)
 	}
-	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.runDir, "tofu-bin"), tfcmd.run.terraform().TerraformVersion)
+	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.runDir, "tofu-bin"), tfcmd.run.implementation().TerraformVersion)
 	if err != nil {
 		return nil, nil, timedOut(ctx, "the tf install", err)
 	}
@@ -84,7 +84,7 @@ func (tfcmd *GenericCmd) initWorkspace(ctx context.Context, tf Facade) error {
 		return err
 	} else if err != nil {
 		hint := initFailedHint
-		if tfcmd.run.terraform().EnforceLockFile {
+		if tfcmd.run.implementation().EnforceLockFile {
 			hint += ". " + tfcmd.lockFileFix("Regenerate")
 		}
 		slog.InfoContext(ctx, fmt.Sprintf("Init with tf %s failed. %s", tfcmd.binary.Version, hint))

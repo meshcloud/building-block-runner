@@ -87,7 +87,7 @@ func timedOut(ctx context.Context, step string, err error) error {
 
 func (tfcmd *GenericCmd) init(ctx context.Context, tf Facade) error {
 	slog.InfoContext(ctx, fmt.Sprintf("Running tf init with version %s.", tfcmd.binary.Version))
-	if tfcmd.run.terraform().UseMeshHttpBackendFallback {
+	if tfcmd.run.implementation().UseMeshHttpBackendFallback {
 		exists, err := tfcmd.detectBackend(ctx)
 		if err != nil {
 			return err
@@ -100,7 +100,7 @@ func (tfcmd *GenericCmd) init(ctx context.Context, tf Facade) error {
 			tfcmd.useWorkspaces = false // the http backend has no workspaces
 		}
 	}
-	if tfcmd.run.terraform().EnforceLockFile {
+	if tfcmd.run.implementation().EnforceLockFile {
 		return tfcmd.initWithLockFile(ctx, tf)
 	}
 	return timedOut(ctx, "tf init", tf.Init(ctx, tfexec.Upgrade(true)))
@@ -334,7 +334,7 @@ func (tfcmd *GenericCmd) buildTfEnv(ctx context.Context) (map[string]string, err
 	}
 
 	// OpenTofu has no bearer auth for the http backend: https://github.com/opentofu/opentofu/issues/2659
-	if tfcmd.run.terraform().UseMeshHttpBackendFallback && tfcmd.run.Spec.RunToken != "" {
+	if tfcmd.run.implementation().UseMeshHttpBackendFallback && tfcmd.run.Spec.RunToken != "" {
 		env["TF_HTTP_USERNAME"] = MeshStackRunTokenBasicUser
 		env["TF_HTTP_PASSWORD"] = tfcmd.run.Spec.RunToken
 		envKeys = append(envKeys, "TF_HTTP_USERNAME", "TF_HTTP_PASSWORD")
@@ -545,7 +545,7 @@ func extractContentFromDataUrl(dataUrl string) ([]byte, error) {
 }
 
 func (tfcmd *GenericCmd) runPreRunScript(ctx context.Context, extraEnv map[string]string) (userMessage string, err error) {
-	preRunScript := tfcmd.run.terraform().PreRunScript
+	preRunScript := tfcmd.run.implementation().PreRunScript
 	if preRunScript == nil || strings.TrimSpace(*preRunScript) == "" {
 		slog.InfoContext(ctx, "No pre-run script configured, skipping.")
 		return "", nil

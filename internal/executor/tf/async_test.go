@@ -76,7 +76,7 @@ func (*recordingDestroy) SetStderr(io.Writer) {}
 func Test_Destroy_AppliesFirstWhenAsync(t *testing.T) {
 	for _, async := range []bool{true, false} {
 		cmd, _ := newAsyncCmd(t)
-		cmd.run.terraform().Async = async
+		cmd.run.implementation().Async = async
 		cmd.binary = tfbinary.Binary{Version: version.Must(version.NewVersion("1.12.0"))}
 		tf := &recordingDestroy{}
 

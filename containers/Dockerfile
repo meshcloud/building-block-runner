@@ -98,6 +98,8 @@ COPY --from=ghcr.io/meshcloud/terraform-provider-meshstack:main /terraform-provi
 COPY --chmod=644 containers/dev-override.tfrc /opt/tf/dev-override.tfrc
 USER 2000
 ENV TF_CLI_CONFIG_FILE=/opt/tf/dev-override.tfrc
+# The smoke tests on meshcloud-dev run these images, and the k8s dispatcher passes no log level to a run pod.
+ENV RUNNER_LOG_LEVEL=debug
 
 FROM tf-${MESHSTACK_PROVIDER} AS tf
 

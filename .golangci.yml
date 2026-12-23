@@ -108,6 +108,9 @@ linters:
         - pattern: ^time\.Sleep$
           pkg: ^time$
           msg: a test waits on synctest's fake clock; run it inside synctest.Test and call synctest.Sleep
+        - pattern: ^context\.(Background|TODO)$
+          pkg: ^context$
+          msg: take the context of the caller, or context.WithoutCancel of it for work that outlives a cancel
 
     misspell:
       ignore-rules:

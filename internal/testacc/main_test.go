@@ -64,7 +64,8 @@ func runSuite(m *testing.M) int {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	s, err := setUpSuite(context.Background(), dir)
+	ctx := context.Background() //nolint:forbidigo // TestMain has no testing.T to take a context from
+	s, err := setUpSuite(ctx, dir)
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "setting up the acceptance tests failed:", err)
 		return 1
@@ -72,7 +73,7 @@ func runSuite(m *testing.M) int {
 	suite = &s
 	code := m.Run()
 	stopCache()
-	reportCoverage(s.CoverDir, dir)
+	reportCoverage(ctx, s.CoverDir, dir)
 	if s.Keep {
 		_, _ = fmt.Fprintln(os.Stderr, "kept the suite dir", dir)
 		return code
@@ -275,11 +276,11 @@ func devOverrideProvider(ctx context.Context, dir string) (string, error) {
 }
 
 // reportCoverage leaves coverage that `-test.gocoverdir` collects to whoever asked for it.
-func reportCoverage(coverDir, dir string) {
+func reportCoverage(ctx context.Context, coverDir, dir string) {
 	if !strings.HasPrefix(coverDir, dir) {
 		return
 	}
-	percent := exec.CommandContext(context.Background(), "go", "tool", "covdata", "percent", "-i="+coverDir)
+	percent := exec.CommandContext(ctx, "go", "tool", "covdata", "percent", "-i="+coverDir)
 	percent.Dir = moduleRoot
 	percent.Stdout, percent.Stderr = os.Stdout, os.Stderr
 	if err := percent.Run(); err != nil {

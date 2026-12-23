@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -69,7 +70,7 @@ func leadingQuotes(text string) []string {
 	return blocks
 }
 
-func collectEntries(commits []commit) []entry {
+func collectEntries(ctx context.Context, commits []commit) []entry {
 	var entries []entry
 	var shas []string
 	for _, c := range commits {
@@ -82,7 +83,7 @@ func collectEntries(commits []commit) []entry {
 		return nil
 	}
 
-	nodes, err := lookupCommits(shas)
+	nodes, err := lookupCommits(ctx, shas)
 	if err != nil {
 		warnf("Cannot read the pull requests from GitHub: %v. Every entry uses the commit text and names no author.", err)
 	}

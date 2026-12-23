@@ -41,7 +41,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx := cancelOnSignal(context.Background())
+	ctx := cancelOnSignal(context.Background()) //nolint:forbidigo // the root context of the process
 
 	if runJsonPath := os.Getenv(executor.EnvRunJson); runJsonPath != "" {
 		slog.SetDefault(slog.New(executor.NewStepLogHandler(handler)))

@@ -72,8 +72,8 @@ func (i issue) closerCommit() string {
 	return ""
 }
 
-func lookupCommits(shas []string) (map[string]commitNode, error) {
-	repository, err := gitHubRepository()
+func lookupCommits(ctx context.Context, shas []string) (map[string]commitNode, error) {
+	repository, err := gitHubRepository(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("cannot find the GitHub repository: %w", err)
 	}
@@ -98,7 +98,7 @@ func lookupCommits(shas []string) (map[string]commitNode, error) {
 	got, err := clienthttp.UnmarshalJsonBody[answer](
 		clienthttp.NewClient(clienthttp.UserAgent{GitHubRepo: "tools/releaser", Version: "v0"}).
 			WithAuthorization(clienthttp.BearerToken(token)).
-			DoRequest(context.Background(), clienthttp.MethodPost, &url.URL{Scheme: "https", Host: "api.github.com", Path: "/graphql"},
+			DoRequest(ctx, clienthttp.MethodPost, &url.URL{Scheme: "https", Host: "api.github.com", Path: "/graphql"},
 				clienthttp.WithJsonRequest(map[string]string{"query": query.String()}, ""),
 				clienthttp.Retryable(clienthttp.RetryOnTransient),
 			))

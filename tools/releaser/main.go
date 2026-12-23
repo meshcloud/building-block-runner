@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -13,18 +14,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, `Usage: go run ./tools/releaser "$(git describe --tags --abbrev=0 HEAD^)..HEAD"`)
 		os.Exit(2)
 	}
-	if err := run(os.Args[1]); err != nil {
+	if err := run(context.Background(), os.Args[1]); err != nil { //nolint:forbidigo // the root context of the tool
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(revisionRange string) error {
-	commits, err := listCommits(revisionRange)
+func run(ctx context.Context, revisionRange string) error {
+	commits, err := listCommits(ctx, revisionRange)
 	if err != nil {
 		return err
 	}
-	notes := render(client.MinMeshStackVersion.String(), collectEntries(commits))
+	notes := render(client.MinMeshStackVersion.String(), collectEntries(ctx, commits))
 	if _, err := os.Stdout.WriteString(notes); err != nil {
 		return err
 	}

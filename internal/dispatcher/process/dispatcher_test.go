@@ -27,7 +27,7 @@ var runnerUuid = uuid.MustParse("98520496-627d-43e6-82da-ce499179ff3f")
 func TestMain(m *testing.M) {
 	executor.Register(config.RunnerTypeManual, func(struct{}) (executor.Executor, error) { return fakeExecute, nil })
 	if runJson := os.Getenv(executor.EnvRunJson); runJson != "" {
-		os.Exit(executor.RunFile(context.Background(), runJson))
+		os.Exit(executor.RunFile(context.Background(), runJson)) //nolint:forbidigo // TestMain has no testing.T to take a context from
 	}
 	os.Exit(m.Run())
 }

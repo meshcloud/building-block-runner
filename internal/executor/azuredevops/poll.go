@@ -47,20 +47,20 @@ func (p poller) await(ctx context.Context, run pipelineRun) error {
 		if err != nil {
 			if httpErr, ok := errors.AsType[http.Error](err); ok && !httpErr.IsTemporary() {
 				p.trigger.UserLogf("Could not read the status of the Azure DevOps pipeline run")
-				p.trigger.Logf("%v", err)
+				slog.InfoContext(ctx, err.Error())
 				return err
 			}
-			slog.WarnContext(ctx, "could not poll the pipeline run, retrying", "pipelineRun", run.Id, "error", err)
+			slog.WarnContext(ctx, "Could not poll the pipeline run, trying again.", "pipelineRun", run.Id, "error", err)
 			continue
 		}
 		run = polled
 		p.updateStages(ctx, run.Id)
 	}
-	return p.complete(run)
+	return p.complete(ctx, run)
 }
 
-func (p poller) complete(run pipelineRun) error {
-	p.trigger.Logf("Pipeline run %d completed with state: %s, result: %s. View run: %s", run.Id, run.State, run.Result, run.webUrl())
+func (p poller) complete(ctx context.Context, run pipelineRun) error {
+	slog.InfoContext(ctx, "The pipeline run completed.", "pipelineRun", run.Id, "state", run.State, "result", run.Result, "url", run.webUrl())
 	message := run.Result.message()
 	p.trigger.UserLogf("%s", message)
 	if run.Result == "succeeded" {
@@ -75,26 +75,26 @@ func (p poller) cancel(ctx context.Context, runId int64) {
 	ctx = context.WithoutCancel(ctx)
 	p.steps.close(executor.StatusAborted)
 	if err := p.ado.cancel(ctx, runId); err != nil {
-		p.trigger.Logf("Could not cancel pipeline run %d: %v", runId, err)
+		slog.WarnContext(ctx, "Could not cancel the pipeline run.", "pipelineRun", runId, "error", err)
 		return
 	}
-	p.trigger.Logf("Canceled pipeline run %d", runId)
+	slog.InfoContext(ctx, "Canceled the pipeline run.", "pipelineRun", runId)
 }
 
 func (p poller) updateStages(ctx context.Context, runId int64) {
 	records, err := p.ado.timeline(ctx, runId)
 	if err != nil {
-		slog.WarnContext(ctx, "could not read the timeline of the pipeline run", "pipelineRun", runId, "error", err)
+		slog.WarnContext(ctx, "Could not read the timeline of the pipeline run.", "pipelineRun", runId, "error", err)
 		return
 	}
 	records = slices.DeleteFunc(records, func(record timelineRecord) bool { return record.Type != "Stage" || record.ParentId != "" })
 	slices.SortStableFunc(records, func(a, b timelineRecord) int { return cmp.Compare(a.Order, b.Order) })
 	for _, record := range records {
-		p.steps.report(p.reporter, record)
+		p.steps.report(ctx, p.reporter, record)
 	}
 }
 
-func (steps stageSteps) report(reporter *executor.Reporter, record timelineRecord) {
+func (steps stageSteps) report(ctx context.Context, reporter *executor.Reporter, record timelineRecord) {
 	step, seen := steps[record.Id]
 	if !seen {
 		step.Step = reporter.Step("ado-stage-"+record.Id, "Stage: "+record.displayName())
@@ -108,8 +108,8 @@ func (steps stageSteps) report(reporter *executor.Reporter, record timelineRecor
 	steps[record.Id] = step
 	step.SetStatus(step.status)
 	step.UserLogf("%s", message)
-	step.Logf("State: %s, Result: %s, Started: %s, Finished: %s",
-		cmp.Or(record.State, "unknown"), cmp.Or(record.Result, "none"), cmp.Or(record.StartTime, "-"), cmp.Or(record.FinishTime, "-"))
+	slog.InfoContext(step.Context(ctx), "The stage changed.",
+		"state", cmp.Or(record.State, "unknown"), "result", cmp.Or(record.Result, "none"), "started", cmp.Or(record.StartTime, "-"), "finished", cmp.Or(record.FinishTime, "-"))
 }
 
 // close ends the stages that are still running, as the Reporter fails a run that ends with a running step.

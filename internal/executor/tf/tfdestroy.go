@@ -1,6 +1,8 @@
 package tf
 
 import (
+	"context"
+
 	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/terraform-exec/tfexec"
 )
@@ -19,27 +21,28 @@ func (tfcmd *DestroyCommand) execute() error {
 	defer cancelPreparation()
 	defer func() { tfcmd.writeUsage(tf) }()
 	return tfcmd.runPhases(append(prepare,
-		phase{tfcmd.steps.execute, func() error { return tfcmd.destroy(tf) }},
-		phase{tfcmd.steps.output, func() error { return tfcmd.collectOutputsAndDeleteWorkspace(tf) }},
+		phase{tfcmd.steps.execute, func(ctx context.Context) error { return tfcmd.destroy(ctx, tf) }},
+		phase{tfcmd.steps.output, func(ctx context.Context) error { return tfcmd.collectOutputsAndDeleteWorkspace(ctx, tf) }},
 	)...)
 }
 
-func (tfcmd *DestroyCommand) destroy(tf Facade) error {
-	tfcmd.logTofuTo(tf, tfcmd.steps.execute)
+func (tfcmd *DestroyCommand) destroy(ctx context.Context, tf Facade) error {
+	flush := logTofuTo(ctx, tf)
+	defer flush()
 	// A destroy sees the inputs of the last apply, so the apply hands this run's token to the pipeline the destroy starts.
 	if tfcmd.run.terraform().Async {
-		if err := tf.Apply(tfcmd.ctx, stateLockTimeout()); err != nil {
+		if err := tf.Apply(ctx, stateLockTimeout()); err != nil {
 			return err
 		}
 	}
-	return tf.Destroy(tfcmd.ctx, destroyOptions(tfcmd.binary.Version)...)
+	return tf.Destroy(ctx, destroyOptions(tfcmd.binary.Version)...)
 }
 
-func (tfcmd *DestroyCommand) collectOutputsAndDeleteWorkspace(tf Facade) error {
-	if err := tfcmd.collectOutputs(tf); err != nil {
+func (tfcmd *DestroyCommand) collectOutputsAndDeleteWorkspace(ctx context.Context, tf Facade) error {
+	if err := tfcmd.collectOutputs(ctx, tf); err != nil {
 		return err
 	}
-	tfcmd.deleteWorkspaceIfNeeded(tf)
+	tfcmd.deleteWorkspaceIfNeeded(ctx, tf)
 	return nil
 }
 

@@ -51,12 +51,12 @@ func declareSteps(r *executor.Reporter, behavior Behavior, async bool) tfSteps {
 
 type phase struct {
 	step *executor.Step
-	run  func() error
+	run  func(context.Context) error
 }
 
 func (tfcmd *GenericCmd) runPhases(phases ...phase) error {
 	for _, p := range phases {
-		if err := p.step.Run(func() error { return tfcmd.runPhase(p) }); err != nil {
+		if err := p.step.Run(tfcmd.ctx, func(ctx context.Context) error { return tfcmd.runPhase(ctx, p) }); err != nil {
 			return err
 		}
 	}
@@ -66,24 +66,23 @@ func (tfcmd *GenericCmd) runPhases(phases ...phase) error {
 	return nil
 }
 
-func (tfcmd *GenericCmd) runPhase(p phase) error {
-	err := p.run()
+func (tfcmd *GenericCmd) runPhase(ctx context.Context, p phase) error {
+	err := p.run(ctx)
 	if err == nil {
 		return nil
 	}
-	slog.InfoContext(tfcmd.ctx, "the tf run failed", "error", err)
 	message := err.Error()
 	if strings.HasPrefix(message, "exit status ") {
 		message = fmt.Sprintf("command failed (%s) — check the step logs above for error details.", message)
 	}
-	p.step.Logf("%s", message)
+	slog.InfoContext(ctx, message)
 	switch {
-	case errors.Is(tfcmd.ctx.Err(), context.DeadlineExceeded):
-		message = fmt.Sprintf("execution step stopped: %v", context.Cause(tfcmd.ctx))
-		p.step.Logf("%s", message)
-	case errors.Is(tfcmd.ctx.Err(), context.Canceled):
-		message = fmt.Sprintf("execution step cancelled: %v", context.Cause(tfcmd.ctx))
-		p.step.Logf("%s", message)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		message = fmt.Sprintf("execution step stopped: %v", context.Cause(ctx))
+		slog.InfoContext(ctx, message)
+	case errors.Is(ctx.Err(), context.Canceled):
+		message = fmt.Sprintf("execution step cancelled: %v", context.Cause(ctx))
+		slog.InfoContext(ctx, message)
 	}
 	return errors.New(message)
 }

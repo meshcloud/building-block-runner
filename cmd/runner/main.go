@@ -44,7 +44,7 @@ func main() {
 	ctx := cancelOnSignal(context.Background())
 
 	if runJsonPath := os.Getenv(executor.EnvRunJson); runJsonPath != "" {
-		slog.SetDefault(slog.New(handler))
+		slog.SetDefault(slog.New(executor.NewStepLogHandler(handler)))
 		os.Exit(executor.RunFile(ctx, runJsonPath))
 	}
 	slog.SetDefault(slog.New(dispatcher.NewLogHandler(handler)))

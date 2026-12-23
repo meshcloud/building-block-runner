@@ -1,10 +1,8 @@
 package executor
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 
@@ -22,16 +20,27 @@ type Step struct {
 	status      Status
 	userMessage strings.Builder
 	log         strings.Builder
-	partialLine []byte
 	outputs     map[string]client.MeshBuildingBlockRunOutput
 }
 
-func (s *Step) Run(fn func() error) error {
+type stepKey struct{}
+
+// Context adds the slog records of the returned context at info and above to the log of s, see NewStepLogHandler.
+func (s *Step) Context(parent context.Context) context.Context {
+	return context.WithValue(parent, stepKey{}, s)
+}
+
+func stepOf(ctx context.Context) *Step {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	return step
+}
+
+func (s *Step) Run(ctx context.Context, fn func(context.Context) error) error {
 	s.r.mu.Lock()
 	s.status = StatusInProgress
 	s.r.mu.Unlock()
 
-	err := fn()
+	err := fn(s.Context(ctx))
 
 	s.r.mu.Lock()
 	defer s.r.mu.Unlock()
@@ -52,27 +61,6 @@ func (s *Step) SetStatus(status Status) {
 	s.status = status
 }
 
-// Write logs each line at debug only, as the step log holds the customer's tofu output.
-func (s *Step) Write(p []byte) (int, error) {
-	s.r.mu.Lock()
-	defer s.r.mu.Unlock()
-	s.log.Write(p)
-	s.partialLine = append(s.partialLine, p...)
-	lines, partial, found := bytes.CutLast(s.partialLine, []byte("\n"))
-	if !found {
-		return len(p), nil
-	}
-	for line := range bytes.SplitSeq(lines, []byte("\n")) {
-		s.debug(s.r.logCtx, line)
-	}
-	s.partialLine = append(s.partialLine[:0], partial...)
-	return len(p), nil
-}
-
-func (s *Step) Logf(format string, args ...any) {
-	_, _ = s.Write([]byte(line(format, args...)))
-}
-
 func (s *Step) UserLogf(format string, args ...any) {
 	s.r.mu.Lock()
 	defer s.r.mu.Unlock()
@@ -83,6 +71,12 @@ func (s *Step) SetOutputs(outputs map[string]client.MeshBuildingBlockRunOutput) 
 	s.r.mu.Lock()
 	defer s.r.mu.Unlock()
 	s.outputs = outputs
+}
+
+func (s *Step) writeLine(text string) {
+	s.r.mu.Lock()
+	defer s.r.mu.Unlock()
+	s.log.WriteString(text)
 }
 
 func (s *Step) running() bool {
@@ -109,17 +103,6 @@ func (s *Step) failLocked(userMessage string) {
 			step.log.WriteString(abortedByEarlierStep)
 		}
 	}
-}
-
-func (s *Step) flushPartialLine(ctx context.Context) {
-	if len(s.partialLine) > 0 {
-		s.debug(ctx, s.partialLine)
-		s.partialLine = s.partialLine[:0]
-	}
-}
-
-func (s *Step) debug(ctx context.Context, line []byte) {
-	slog.DebugContext(ctx, string(line), "step", s.id)
 }
 
 func (s *Step) update() client.MeshBuildingBlockRunStepStatusUpdate {

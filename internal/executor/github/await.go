@@ -58,7 +58,7 @@ func (w *workflow) await(ctx context.Context, runId int64) (executor.Status, err
 			return executor.StatusFailed, err
 		}
 	}
-	slog.InfoContext(ctx, "polling the GitHub workflow run", "workflowRun", runId)
+	slog.DebugContext(ctx, "polling the GitHub workflow run", "workflowRun", runId)
 	steps := jobSteps{}
 	tick := time.Tick(pollInterval)
 	seen := false
@@ -69,11 +69,11 @@ func (w *workflow) await(ctx context.Context, runId int64) (executor.Status, err
 		case ctx.Err() != nil:
 			return w.stop(ctx, runId, steps, context.Cause(ctx))
 		case !seen && polls < findAttempts && isNotFound(err):
-			slog.WarnContext(ctx, "the GitHub workflow run is not visible yet, trying again", "workflowRun", runId, "error", err)
+			slog.DebugContext(ctx, "the GitHub workflow run is not visible yet, trying again", "workflowRun", runId, "error", err)
 		case isPermanent(err):
 			return executor.StatusFailed, fmt.Errorf("could not poll the GitHub workflow run %d: %w", runId, err)
 		case err != nil:
-			slog.WarnContext(ctx, "could not poll the GitHub workflow run, trying again", "workflowRun", runId, "error", err)
+			slog.WarnContext(ctx, "Could not poll the GitHub workflow run, trying again.", "workflowRun", runId, "error", err)
 		default:
 			seen = true
 			if run.Status != "completed" {
@@ -81,10 +81,10 @@ func (w *workflow) await(ctx context.Context, runId int64) (executor.Status, err
 			}
 			// The jobs endpoint can report a job as running for a few seconds after its run completed.
 			if settled++; settled < settlePolls && steps.open() {
-				slog.InfoContext(ctx, "the GitHub workflow run completed, waiting for its jobs to complete", "workflowRun", runId)
+				slog.DebugContext(ctx, "the GitHub workflow run completed, waiting for its jobs to complete", "workflowRun", runId)
 				break
 			}
-			slog.InfoContext(ctx, "the GitHub workflow run completed", "workflowRun", runId, "conclusion", run.Conclusion)
+			slog.InfoContext(ctx, "The GitHub workflow run completed with the conclusion "+string(run.Conclusion)+".", "workflowRun", runId)
 			steps.close(run.Conclusion.executorStatus())
 			return run.outcome()
 		}
@@ -105,7 +105,7 @@ func (w *workflow) findRun(ctx context.Context) (int64, error) {
 		}](w.client.DoRequest(ctx, http.MethodGet, w.repo.JoinPath("actions", "workflows", url.PathEscape(w.file), "runs"),
 			http.WithUrlQuery(map[string]int{"per_page": 5})))
 		if err != nil {
-			slog.WarnContext(ctx, "could not list the GitHub workflow runs, trying again", "workflow", w.file, "error", err)
+			slog.WarnContext(ctx, "Could not list the runs of the GitHub workflow "+w.file+", trying again.", "error", err)
 		} else if i := slices.IndexFunc(runs.WorkflowRuns, w.startedByDispatch); i >= 0 {
 			return runs.WorkflowRuns[i].Id, nil
 		}
@@ -135,16 +135,19 @@ func (w *workflow) poll(ctx context.Context, runId int64, steps jobSteps) (workf
 		return run, err
 	}
 	for _, job := range listed.Jobs {
-		steps.report(w.reporter, job)
+		steps.report(ctx, w.reporter, job)
 	}
 	return run, nil
 }
 
-func (steps jobSteps) report(reporter *executor.Reporter, job workflowJob) {
+func (steps jobSteps) report(ctx context.Context, reporter *executor.Reporter, job workflowJob) {
 	step, seen := steps[job.Id]
 	if !seen {
 		step.Step = reporter.Step("gh-workflow-job-"+strconv.FormatInt(job.Id, 10), "GitHub Job: "+job.Name)
-		step.Logf("View the job: %s", job.HtmlUrl)
+	}
+	ctx = step.Context(ctx)
+	if !seen {
+		slog.InfoContext(ctx, "View the job: "+job.HtmlUrl)
 	}
 	status := job.executorStatus()
 	if status == step.status {
@@ -154,7 +157,7 @@ func (steps jobSteps) report(reporter *executor.Reporter, job workflowJob) {
 	steps[job.Id] = step
 	step.SetStatus(status)
 	if job.Status == "completed" {
-		step.Logf("The job completed with the conclusion %s.", job.Conclusion)
+		slog.InfoContext(ctx, "The job completed with the conclusion "+string(job.Conclusion)+".")
 	}
 }
 
@@ -174,7 +177,7 @@ func isPermanent(err error) bool {
 
 func (w *workflow) stop(ctx context.Context, runId int64, steps jobSteps, cause error) (executor.Status, error) {
 	if err := http.IgnoreResponse(w.client.DoRequest(context.WithoutCancel(ctx), http.MethodPost, w.runUrl(runId).JoinPath("cancel"))); err != nil {
-		slog.WarnContext(ctx, "could not cancel the GitHub workflow run", "workflowRun", runId, "error", err)
+		slog.WarnContext(ctx, "Could not cancel the GitHub workflow run.", "workflowRun", runId, "error", err)
 	}
 	steps.close(executor.StatusAborted)
 	return executor.StatusAborted, cause

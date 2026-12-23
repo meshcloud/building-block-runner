@@ -8,7 +8,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -85,15 +84,15 @@ func timedOut(ctx context.Context, step string, err error) error {
 }
 
 func (tfcmd *GenericCmd) init(ctx context.Context, tf Facade) error {
-	slog.InfoContext(ctx, "running tf init", "version", tfcmd.binary.Version)
+	slog.InfoContext(ctx, fmt.Sprintf("Running tf init with version %s.", tfcmd.binary.Version))
 	if tfcmd.run.terraform().UseMeshHttpBackendFallback {
-		exists, err := tfcmd.detectBackend()
+		exists, err := tfcmd.detectBackend(ctx)
 		if err != nil {
 			return err
 		}
 		if !exists {
-			tfcmd.steps.initTf.Logf("Found no backend config, so the state of building block %s goes to the meshStack http backend.", tfcmd.run.Spec.BuildingBlock.Uuid)
-			if err := tfcmd.createMeshStackHttpBackendFile(); err != nil {
+			slog.InfoContext(ctx, "Found no backend config, so the state goes to the meshStack http backend.")
+			if err := tfcmd.createMeshStackHttpBackendFile(ctx); err != nil {
 				return err
 			}
 			tfcmd.useWorkspaces = false // the http backend has no workspaces
@@ -119,12 +118,12 @@ func (tfcmd *GenericCmd) useWorkspaceIfNeeded(ctx context.Context, tf Facade) er
 		return nil
 	}
 
-	slog.InfoContext(ctx, "creating the workspace", "workspace", tfcmd.run.workspaceName())
+	slog.DebugContext(ctx, "creating the workspace", "workspace", tfcmd.run.workspaceName())
 	return timedOut(ctx, "tf workspace new", tf.WorkspaceNew(ctx, tfcmd.run.workspaceName(), stateLockTimeout()))
 }
 
 func (tfcmd *GenericCmd) selectWorkspace(ctx context.Context, tf Facade) (string, error) {
-	slog.InfoContext(ctx, "selecting the workspace", "workspace", tfcmd.run.workspaceName())
+	slog.DebugContext(ctx, "selecting the workspace", "workspace", tfcmd.run.workspaceName())
 
 	available, current, err := tf.WorkspaceList(ctx)
 	if err != nil {
@@ -132,13 +131,13 @@ func (tfcmd *GenericCmd) selectWorkspace(ctx context.Context, tf Facade) (string
 	}
 
 	if strings.HasSuffix(current, tfcmd.run.Spec.BuildingBlock.Uuid) {
-		slog.InfoContext(ctx, "already on the workspace", "workspace", current)
+		slog.DebugContext(ctx, "already on the workspace", "workspace", current)
 		return current, nil
 	}
 
 	for _, ws := range available {
 		if strings.HasSuffix(ws, tfcmd.run.Spec.BuildingBlock.Uuid) {
-			slog.InfoContext(ctx, "switching to the existing workspace", "workspace", ws)
+			slog.DebugContext(ctx, "switching to the existing workspace", "workspace", ws)
 			if err := tf.WorkspaceSelect(ctx, ws); err != nil {
 				return "", fmt.Errorf("select the workspace %s: %w", ws, timedOut(ctx, "tf workspace select", err))
 			}
@@ -149,24 +148,26 @@ func (tfcmd *GenericCmd) selectWorkspace(ctx context.Context, tf Facade) (string
 	return "", nil
 }
 
-func (tfcmd *GenericCmd) deleteWorkspaceIfNeeded(tf Facade) {
+func (tfcmd *GenericCmd) deleteWorkspaceIfNeeded(ctx context.Context, tf Facade) {
 	if !tfcmd.useWorkspaces {
 		return
 	}
 
-	ctx, cancel := tfcmd.withInitTimeout(tfcmd.ctx, "the workspace delete")
+	ctx, cancel := tfcmd.withInitTimeout(ctx, "the workspace delete")
 	defer cancel()
+	flush := logTofuStderrTo(ctx, tf)
+	defer flush()
 
 	workspace, err := tfcmd.selectWorkspace(ctx, tf)
 	if err != nil {
-		slog.WarnContext(ctx, "finding the workspace to delete failed", "error", err)
+		slog.WarnContext(ctx, "Could not find the workspace to delete.", "error", err)
 	}
 	if workspace == "" {
-		slog.InfoContext(ctx, "found no workspace to delete", "suggestedWorkspace", tfcmd.run.workspaceName(), "buildingBlockId", tfcmd.run.Spec.BuildingBlock.Uuid)
+		slog.DebugContext(ctx, "found no workspace to delete", "suggestedWorkspace", tfcmd.run.workspaceName(), "buildingBlockId", tfcmd.run.Spec.BuildingBlock.Uuid)
 		return
 	}
 
-	slog.InfoContext(ctx, "deleting the workspace", "workspace", workspace)
+	slog.DebugContext(ctx, "deleting the workspace", "workspace", workspace)
 
 	err = tf.WorkspaceSelect(ctx, "default")
 	if err == nil {
@@ -174,21 +175,21 @@ func (tfcmd *GenericCmd) deleteWorkspaceIfNeeded(tf Facade) {
 	}
 
 	if err != nil {
-		slog.WarnContext(ctx, "deleting the workspace failed", "workspace", workspace, "error", timedOut(ctx, "tf workspace delete", err))
+		slog.WarnContext(ctx, "Could not delete the workspace "+workspace+".", "error", timedOut(ctx, "tf workspace delete", err))
 	}
 }
 
-func (tfcmd *GenericCmd) detectBackend() (bool, error) {
+func (tfcmd *GenericCmd) detectBackend(ctx context.Context) (bool, error) {
 	found, file, diags := FindBackendConfig(os.DirFS(tfcmd.moduleDir))
 	if diags.HasErrors() {
 		return false, fmt.Errorf("errors while detecting backend config: %w", diags)
 	} else if found {
-		tfcmd.steps.initTf.Logf("Using the backend configured in %s.", file)
+		slog.InfoContext(ctx, "Using the backend configured in "+file+".")
 	}
 	return found, nil
 }
 
-func (tfcmd *GenericCmd) createMeshStackHttpBackendFile() error {
+func (tfcmd *GenericCmd) createMeshStackHttpBackendFile(ctx context.Context) error {
 	workingDirRoot, err := os.OpenRoot(tfcmd.moduleDir)
 	if err != nil {
 		return err
@@ -222,14 +223,14 @@ func (tfcmd *GenericCmd) createMeshStackHttpBackendFile() error {
 	if tfcmd.run.Spec.RunToken == "" {
 		return errors.New("cannot configure meshStack HTTP backend: runToken is empty — the run object did not include an ephemeral token")
 	}
-	slog.InfoContext(tfcmd.ctx, "writing the backend config", "file", backendFileName)
+	slog.DebugContext(ctx, "writing the backend config", "file", backendFileName)
 	return workingDirRoot.WriteFile(backendFileName, f.Bytes(), 0o600)
 }
 
-func (tfcmd *GenericCmd) collectOutputs(tf Facade) error {
-	tf.SetStdout(io.Discard)
-	tf.SetStderr(tfcmd.steps.output)
-	output, err := tf.Output(tfcmd.ctx)
+func (tfcmd *GenericCmd) collectOutputs(ctx context.Context, tf Facade) error {
+	flush := logTofuStderrTo(ctx, tf)
+	defer flush()
+	output, err := tf.Output(ctx)
 	if err != nil {
 		return err
 	}
@@ -240,7 +241,7 @@ func (tfcmd *GenericCmd) collectOutputs(tf Facade) error {
 			continue
 		}
 		if v.Sensitive {
-			tfcmd.steps.output.Logf("WARN: output %q is sensitive, but meshStack shows building block outputs in clear text. Store the secret in a vault and output a reference to it.", k)
+			slog.WarnContext(ctx, "The output is sensitive, but meshStack shows building block outputs in clear text. Store the secret in a vault and output a reference to it.", "output", k)
 		}
 		outputType := matchOutputType(v)
 		var value any = v.Value
@@ -256,7 +257,7 @@ func (tfcmd *GenericCmd) collectOutputs(tf Facade) error {
 
 	tfcmd.steps.output.SetOutputs(parsedOutput)
 
-	slog.InfoContext(tfcmd.ctx, "collected the outputs", "count", len(parsedOutput))
+	slog.DebugContext(ctx, "collected the outputs", "count", len(parsedOutput))
 	return nil
 }
 
@@ -303,11 +304,11 @@ func (tfcmd *GenericCmd) registryRetryEnv() map[string]string {
 // About 5 minutes of 1, 2, 4, 8, 16, then 30 s waits, longer than a meshStack deployment.
 const stateBackendRetryMax = "14"
 
-func (tfcmd *GenericCmd) buildTfEnv() (map[string]string, error) {
+func (tfcmd *GenericCmd) buildTfEnv(ctx context.Context) (map[string]string, error) {
 	env := cleanSystemEnv()
 	maps.Copy(env, tfcmd.registryRetryEnv())
 	env["TF_HTTP_RETRY_MAX"] = stateBackendRetryMax
-	cacheEnv, err := tfcmd.cacheEnv()
+	cacheEnv, err := tfcmd.cacheEnv(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -338,13 +339,13 @@ func (tfcmd *GenericCmd) buildTfEnv() (map[string]string, error) {
 	}
 
 	if len(envKeys) > 0 {
-		slog.InfoContext(tfcmd.ctx, "setting env variables", "names", envKeys)
+		slog.DebugContext(ctx, "setting env variables", "names", envKeys)
 	}
 
 	return env, nil
 }
 
-func (tfcmd *GenericCmd) saveInputFiles() (savedFiles int, err error) {
+func (tfcmd *GenericCmd) saveInputFiles(ctx context.Context) (savedFiles int, err error) {
 	moduleRoot, err := os.OpenRoot(tfcmd.moduleDir)
 	if err != nil {
 		return 0, err
@@ -359,30 +360,30 @@ func (tfcmd *GenericCmd) saveInputFiles() (savedFiles int, err error) {
 
 		if input.Env {
 			err := fmt.Errorf("variable '%s' with type FILE cannot be marked as environment var", input.Key)
-			tfcmd.steps.input.Logf("%v", err)
+			slog.InfoContext(ctx, err.Error())
 			return savedFiles, err
 		}
 
 		existing, err := inputFileTarget(moduleRoot, input.Key)
 		if err != nil {
-			tfcmd.steps.input.Logf("Could not write the file input %s: %v", input.Key, err)
+			slog.InfoContext(ctx, "Could not write the file input "+input.Key, "error", err)
 			return savedFiles, err
 		}
 		if existing {
-			tfcmd.steps.input.Logf("A file with the name '%s' already exists in the working directory and will be overwritten by a file input.", input.Key)
+			slog.InfoContext(ctx, fmt.Sprintf("A file with the name '%s' already exists in the working directory and will be overwritten by a file input.", input.Key))
 		}
 
-		slog.InfoContext(tfcmd.ctx, "writing a file input", "file", input.Key)
+		slog.DebugContext(ctx, "writing a file input", "file", input.Key)
 		dataUrl := fmt.Sprintf("%v", input.Value)
 		fileContent, err := extractContentFromDataUrl(dataUrl)
 		if err != nil {
-			tfcmd.steps.input.Logf("Could not decode the data URL of the file input %s: %v", input.Key, err)
+			slog.InfoContext(ctx, "Could not decode the data URL of the file input "+input.Key, "error", err)
 			return savedFiles, err
 		}
 
 		err = moduleRoot.WriteFile(input.Key, fileContent, 0o600)
 		if err != nil {
-			tfcmd.steps.input.Logf("Could not write the file input %s: %v", input.Key, err)
+			slog.InfoContext(ctx, "Could not write the file input "+input.Key, "error", err)
 			return savedFiles, err
 		}
 
@@ -415,13 +416,11 @@ func inputFileTarget(moduleRoot *os.Root, key string) (existing bool, err error)
 
 const VarEnvPrefix = "TF_VAR_"
 
-func (tfcmd *GenericCmd) vars() error {
+func (tfcmd *GenericCmd) vars(ctx context.Context) error {
 	existingVariableInputs, diags := ParseVariableInputs(os.DirFS(tfcmd.moduleDir))
 	if diags.HasErrors() {
 		existingVariableInputs = VariableInputs{}
-		tfcmd.steps.input.Logf(
-			"Failed to parse Terraform config for variable inputs: %s", diags.Error(),
-		)
+		slog.InfoContext(ctx, "Failed to parse Terraform config for variable inputs: "+diags.Error())
 	}
 
 	varsFile := NewEmptyVarsFile()
@@ -459,9 +458,7 @@ func (tfcmd *GenericCmd) vars() error {
 			addDiags = varsFile.AddVariable(varName, input.Value, opts)
 		}
 		for _, diag := range addDiags {
-			tfcmd.steps.input.Logf(
-				"While adding variable '%s': %s: %s", varName, diag.Summary, diag.Detail,
-			)
+			slog.InfoContext(ctx, fmt.Sprintf("While adding variable '%s': %s: %s", varName, diag.Summary, diag.Detail))
 		}
 	}
 
@@ -486,15 +483,13 @@ func (tfcmd *GenericCmd) vars() error {
 			diags = varsFile.AddVariable(variable.Name, variable.Value, AddVariableOptions{})
 			if diags.HasErrors() {
 				for _, diag := range diags {
-					tfcmd.steps.input.Logf(
-						"While adding variable '%s': %s: %s", variable.Name, diag.Summary, diag.Detail,
-					)
+					slog.InfoContext(ctx, fmt.Sprintf("While adding variable '%s': %s: %s", variable.Name, diag.Summary, diag.Detail))
 				}
 				continue
 			}
 		}
 		if _, variableBlockExists := existingVariableInputs[variable.Name]; variableBlockExists {
-			slog.InfoContext(tfcmd.ctx, "the building block declares the variable itself", "variable", variable.Name)
+			slog.DebugContext(ctx, "the building block declares the variable itself", "variable", variable.Name)
 			continue
 		}
 		variableBlockBody := meshStackVarsFile.Body().AppendNewBlock("variable", []string{variable.Name}).Body()
@@ -513,15 +508,15 @@ func (tfcmd *GenericCmd) vars() error {
 			if err := os.WriteFile(meshStackVarsFileName, meshStackVarsFile.Bytes(), 0o600); err != nil {
 				return fmt.Errorf("failed to write meshStack_run_vars.tf: %w", err)
 			}
-			slog.InfoContext(tfcmd.ctx, "declared the meshStack variables", "file", meshStackVarsFileName)
+			slog.DebugContext(ctx, "declared the meshStack variables", "file", meshStackVarsFileName)
 		}
 	}
 
 	// tofu reads only *.auto.tfvars by itself, and the aaaaaa_ prefix gives these values the lowest precedence.
 	const filename = "aaaaaa_meshstack-e48f8924-a6c0-4ff0-9528-ff3c1f6f94d8.auto.tfvars"
-	slog.InfoContext(tfcmd.ctx, "writing the variables", "file", filename, "names", varsFile.VariableNames())
+	slog.DebugContext(ctx, "writing the variables", "file", filename, "names", varsFile.VariableNames())
 	if err := os.WriteFile(path.Join(tfcmd.moduleDir, filename), varsFile.Bytes(), 0o600); err != nil {
-		tfcmd.steps.input.Logf("Could not write the variables to %s: %v", filename, err)
+		slog.InfoContext(ctx, "Could not write the variables to "+filename, "error", err)
 		return fmt.Errorf("failed to write %s: %w", filename, err)
 	}
 	return nil
@@ -547,16 +542,16 @@ func extractContentFromDataUrl(dataUrl string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(data)
 }
 
-func (tfcmd *GenericCmd) runPreRunScript(extraEnv map[string]string) (userMessage string, err error) {
+func (tfcmd *GenericCmd) runPreRunScript(ctx context.Context, extraEnv map[string]string) (userMessage string, err error) {
 	preRunScript := tfcmd.run.terraform().PreRunScript
 	if preRunScript == nil || strings.TrimSpace(*preRunScript) == "" {
-		tfcmd.steps.preRunScript.Logf("No pre-run script configured, skipping.")
+		slog.InfoContext(ctx, "No pre-run script configured, skipping.")
 		return "", nil
 	}
 
-	slog.InfoContext(tfcmd.ctx, "running the pre-run script", "runMode", string(tfcmd.run.behavior))
+	slog.InfoContext(ctx, "Running the pre-run script.")
 
-	result, err := RunScript(tfcmd.ctx, ScriptParams{
+	result, err := RunScript(ctx, ScriptParams{
 		Name:            "pre-run",
 		Script:          *preRunScript,
 		TerraformBinDir: filepath.Dir(tfcmd.binary.Path),
@@ -570,13 +565,13 @@ func (tfcmd *GenericCmd) runPreRunScript(extraEnv map[string]string) (userMessag
 	}
 
 	if result.UserMessage != "" && result.Failure != nil {
-		tfcmd.steps.preRunScript.Logf("%s", result.UserMessage)
+		slog.InfoContext(ctx, result.UserMessage)
 	}
 
 	if result.SystemMessage != "" {
-		tfcmd.steps.preRunScript.Logf("%s", result.SystemMessage)
+		slog.InfoContext(ctx, result.SystemMessage)
 	}
-	tfcmd.steps.preRunScript.Logf("pre-run script exited with code %d", result.ExitCode)
+	slog.InfoContext(ctx, fmt.Sprintf("pre-run script exited with code %d", result.ExitCode))
 
 	return result.UserMessage, result.Failure
 }

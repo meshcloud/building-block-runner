@@ -126,7 +126,7 @@ func Test_DeleteWorkspaceIfNeeded_DeletesTheWorkspaceOfTheBuildingBlockOnly(t *t
 	t.Run("deletes the workspace", func(t *testing.T) {
 		workspaces := &fakeWorkspaces{available: []string{"default", "my-ws-bb-id"}}
 
-		newWorkspaceCmd(t).deleteWorkspaceIfNeeded(workspaces)
+		newWorkspaceCmd(t).deleteWorkspaceIfNeeded(t.Context(), workspaces)
 
 		assert.Equal(t, []string{"my-ws-bb-id"}, workspaces.deleted)
 		assert.WithinDuration(t, time.Now().Add(5*time.Minute), workspaces.deadlines[len(workspaces.deadlines)-1], time.Second)
@@ -135,7 +135,7 @@ func Test_DeleteWorkspaceIfNeeded_DeletesTheWorkspaceOfTheBuildingBlockOnly(t *t
 	t.Run("deletes nothing without a workspace", func(t *testing.T) {
 		workspaces := &fakeWorkspaces{available: []string{"default"}}
 
-		newWorkspaceCmd(t).deleteWorkspaceIfNeeded(workspaces)
+		newWorkspaceCmd(t).deleteWorkspaceIfNeeded(t.Context(), workspaces)
 
 		assert.Empty(t, workspaces.deleted)
 	})

@@ -69,7 +69,7 @@ func (tf loggedFacade) Plan(ctx context.Context, opts ...tfexec.PlanOption) (cha
 	if changed {
 		successExitCode = planChangedExitCode
 	}
-	slog.InfoContext(ctx, "tf command finished", commandAttrs("plan", started, successExitCode, err)...)
+	slog.DebugContext(ctx, "tf command finished", commandAttrs("plan", started, successExitCode, err)...)
 	return changed, err
 }
 
@@ -109,7 +109,7 @@ func (tf loggedFacade) WorkspaceDelete(ctx context.Context, workspace string, op
 }
 
 func logFinished(ctx context.Context, command string, started time.Time, err *error, attrs ...any) {
-	slog.InfoContext(ctx, "tf command finished", append(commandAttrs(command, started, 0, *err), attrs...)...)
+	slog.DebugContext(ctx, "tf command finished", append(commandAttrs(command, started, 0, *err), attrs...)...)
 }
 
 // The error of a failed command ends with its stderr, the customer's output, which INFO must not carry.

@@ -30,7 +30,7 @@ func newAsyncCmd(t *testing.T) (*GenericCmd, *statusRecorder) {
 
 func Test_AsyncRunSucceeded_HandsOverWithOneTriggerStep(t *testing.T) {
 	cmd, api := newAsyncCmd(t)
-	noop := func() error { return nil }
+	noop := func(context.Context) error { return nil }
 
 	require.NoError(t, cmd.runPhases(phase{cmd.steps.sources, noop}, phase{cmd.steps.execute, noop}))
 	status, err := cmd.reporter.Finish(t.Context())
@@ -45,7 +45,7 @@ func Test_AsyncRunSucceeded_HandsOverWithOneTriggerStep(t *testing.T) {
 func Test_AsyncRunFailed_ReportsFailed(t *testing.T) {
 	cmd, api := newAsyncCmd(t)
 
-	require.Error(t, cmd.runPhases(phase{cmd.steps.execute, func() error { return errors.New("apply failed") }}))
+	require.Error(t, cmd.runPhases(phase{cmd.steps.execute, func(context.Context) error { return errors.New("apply failed") }}))
 	status, err := cmd.reporter.Finish(t.Context())
 
 	require.NoError(t, err)
@@ -80,7 +80,7 @@ func Test_Destroy_AppliesFirstWhenAsync(t *testing.T) {
 		cmd.binary = tfbinary.Binary{Version: version.Must(version.NewVersion("1.12.0"))}
 		tf := &recordingDestroy{}
 
-		require.NoError(t, (&DestroyCommand{GenericCmd: *cmd}).destroy(tf))
+		require.NoError(t, (&DestroyCommand{GenericCmd: *cmd}).destroy(t.Context(), tf))
 
 		if async {
 			assert.Equal(t, []string{"apply", "destroy"}, tf.calls)

@@ -24,13 +24,13 @@ const cacheHealthTimeout = time.Second
 const cacheHealthPath = "/nix/nix-cache-info"
 
 // cacheEnv points tofu and Nix at tf.cacheEndpoint.
-func (tfcmd *GenericCmd) cacheEnv() (map[string]string, error) {
+func (tfcmd *GenericCmd) cacheEnv(ctx context.Context) (map[string]string, error) {
 	endpoint := strings.TrimSuffix(tfcmd.cfg.CacheEndpoint, "/")
 	if endpoint == "" {
 		return map[string]string{}, nil
 	}
-	if err := checkCacheHealth(tfcmd.ctx, endpoint); err != nil {
-		slog.WarnContext(tfcmd.ctx, "the cache does not answer, so the run goes without it", "endpoint", endpoint, "error", err)
+	if err := checkCacheHealth(ctx, endpoint); err != nil {
+		slog.WarnContext(ctx, "The cache of the runner does not answer, so this run goes without it.", "endpoint", endpoint, "error", err)
 		return map[string]string{}, nil
 	}
 	cliConfig, err := cacheCliConfig(os.Getenv("TF_CLI_CONFIG_FILE"), endpoint)

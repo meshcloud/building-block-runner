@@ -36,7 +36,7 @@ func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config)
 	r := run.Reporter
 	async := run.terraform().Async
 	steps := declareSteps(r, run.behavior, async)
-	source := GitSource{repository: run.terraform(), runDir: runDir, step: steps.sources}
+	source := GitSource{repository: run.terraform(), runDir: runDir}
 	tfCommand := newCmd(GenericCmd{
 		ctx:                  ctx,
 		run:                  run,
@@ -55,7 +55,7 @@ func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config)
 	}
 	slog.InfoContext(ctx, "executing the tf run", "buildingBlock", run.Spec.BuildingBlock.Spec.DisplayName, "async", async)
 	if async {
-		steps.sources.Logf("WARN: asynchronous Terraform is an advanced option for custom runners and workarounds. Prefer synchronous runs. For an asynchronous pipeline, use a GitHub workflow, Azure DevOps pipeline or GitLab pipeline implementation.")
+		slog.WarnContext(steps.sources.Context(ctx), "Asynchronous Terraform is an advanced option for custom runners and workarounds. Prefer synchronous runs. For an asynchronous pipeline, use a GitHub workflow, Azure DevOps pipeline or GitLab pipeline implementation.")
 	}
 	return tfCommand.execute()
 }

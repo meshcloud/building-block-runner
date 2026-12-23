@@ -52,7 +52,7 @@ func TestAccInputs(t *testing.T) {
 			assert.Equalf(t, valueType, outputs[key].ValueType, "type of output %s", key)
 		}
 		assert.Equal(t, secret, d.Output[string](t, "sensitive_secret"))
-		assert.Contains(t, runLog, `WARN: output "sensitive_secret" is sensitive, but meshStack shows building block outputs in clear text. Store the secret in a vault and output a reference to it.`)
+		assert.Contains(t, runLog, "Warning: The output is sensitive, but meshStack shows building block outputs in clear text. Store the secret in a vault and output a reference to it. output=sensitive_secret")
 		assert.NotContains(t, runLog, secret)
 		assert.Equal(t, runUuid, d.Output[string](t, "run_uuid"))
 		assert.Equal(t, d.BuildingBlockUuid, d.Output[string](t, "building_block_uuid"))

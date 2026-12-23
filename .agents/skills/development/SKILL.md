@@ -20,9 +20,16 @@ with a flake and an image of its own; the runner side of the cache, `tf.cacheEnd
 - `internal/executor` runs the run in `RUNNER_RUN_JSON` in this process, builds its meshStack client with
   `auth.ResolveClient` from the run token in its env, and reports through the `Step`s it declares on a
   `Reporter`, also after it registered; `Step.Run` sets a step's status and fails the run on an error, `Step.SetStatus` sets it
-  alone, and a step's log goes to meshStack and to slog at debug. Its exit code is 0 when it delivered a final or handed-over status, 3 when it
+  alone. `Step.Run` passes its function the context of `Step.Context`: a slog record at info and above with it goes
+  to the step's log, which meshStack shows. The process log gets such a record at debug for info, and at its own level
+  for warn and error. Output of a command goes through `executor.NewStepLogWriter` at info, one record per line;
+  close the writer to log the last line.
+  The exit code of the run process is 0 when it delivered a final or handed-over status, 3 when it
   delivered FAILED, and anything else otherwise. The run logs through `slog.Default()` with the run's attributes; the
   poller adds the run to its context with `dispatcher.WithRun`.
+- A record at info and above with a step in its context is for the customer: write it as a plain sentence with a
+  capital letter, and add attributes only where a value is naturally a key and value. Log a detail that only helps to
+  debug the runner at debug.
 - Decide on a meshStack answer by its HTTP status only. meshStack's `errorCode` values are not a stable API, so never
   branch on one. A 4xx on a status report means meshStack keeps the status it has: log it and count the run as
   delivered, as nothing the runner resends changes it.
@@ -50,6 +57,8 @@ pins the Go version it applies to. On top of it:
   function.
 - `new(expression)` makes an inline pointer: `new("run-1")`, `new(int64(1))`. Do not add a `ptr`-style helper or a
   variable that only exists to take its address.
+- Take the context of the caller. `context.Background()` and `context.TODO()` fail the lint outside a root such as
+  `main` or `TestMain`; work that must outlive a cancel takes `context.WithoutCancel(ctx)`.
 - Write the struct literal at the call site. A constructor that only fills defaults hides which fields a caller sets.
 
 ## Values, pointers and receivers

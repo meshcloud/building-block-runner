@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/url"
 	"os"
@@ -30,7 +31,6 @@ const (
 type GitSource struct {
 	repository *client.MeshBuildingBlockRunTerraformImplementation
 	runDir     string
-	step       *executor.Step
 }
 
 func (g GitSource) ModuleDir() string {
@@ -42,9 +42,9 @@ func (g GitSource) ModuleDir() string {
 }
 
 func (g GitSource) Fetch(ctx context.Context, cfg tfconfig.Config) error {
-	g.step.Logf("Cloning %s%s", g.displayUrl(), g.insecureHint(cfg))
+	slog.InfoContext(ctx, fmt.Sprintf("Cloning %s%s", g.displayUrl(), g.insecureHint(cfg)))
 	if err := writeSshDir(filepath.Join(g.runDir, sshDir), g.repository, cfg.SkipHostKeyValidation); err != nil {
-		g.step.Logf("Preparing the SSH config for %s failed: %v", g.displayUrl(), err)
+		slog.InfoContext(ctx, fmt.Sprintf("Preparing the SSH config for %s failed: %v", g.displayUrl(), err))
 		return err
 	}
 	if err := g.clone(ctx, cfg.InitRetries+1); err != nil {
@@ -55,9 +55,9 @@ func (g GitSource) Fetch(ctx context.Context, cfg tfconfig.Config) error {
 			return err
 		}
 	}
-	g.step.Logf("Cloned %s.", g.displayUrl())
+	slog.InfoContext(ctx, fmt.Sprintf("Cloned %s.", g.displayUrl()))
 
-	return g.checkModuleDir()
+	return g.checkModuleDir(ctx)
 }
 
 func (g GitSource) sshConfigPath() string {
@@ -85,13 +85,15 @@ func (g GitSource) clone(ctx context.Context, attempts int) error {
 			return err
 		}
 		var stderr bytes.Buffer
-		cmd := g.gitCmd(ctx, g.runDir, "clone", "--quiet", "--", g.repository.RepositoryUrl, cloneDir)
-		cmd.Stderr = io.MultiWriter(g.step, &stderr)
+		output := executor.NewStepLogWriter(ctx, slog.LevelInfo)
+		cmd := g.gitCmd(ctx, output, g.runDir, "clone", "--quiet", "--", g.repository.RepositoryUrl, cloneDir)
+		cmd.Stderr = io.MultiWriter(output, &stderr)
 		err := cmd.Run()
+		_ = output.Close()
 		if err == nil {
 			return nil
 		}
-		g.step.Logf("git clone of %s failed in attempt %d of %d: %v", g.displayUrl(), attempt, attempts, err)
+		slog.InfoContext(ctx, fmt.Sprintf("git clone of %s failed in attempt %d of %d: %v", g.displayUrl(), attempt, attempts, err))
 		if attempt == attempts || !isTransientGitFailure(stderr.String()) {
 			return err
 		}
@@ -124,13 +126,13 @@ func isTransientGitFailure(stderr string) bool {
 	return !slices.ContainsFunc(permanentGitFailures, contains) && slices.ContainsFunc(transientGitFailures, contains)
 }
 
-func (g GitSource) checkModuleDir() error {
+func (g GitSource) checkModuleDir(ctx context.Context) error {
 	path := g.repository.RepositoryPath
 	if path == nil {
 		return nil
 	}
 	if _, err := os.Stat(g.ModuleDir()); err != nil {
-		g.step.Logf("The path '%s' does not exist in %s, check the repository settings of the building block definition.", *path, g.displayUrl())
+		slog.InfoContext(ctx, fmt.Sprintf("The path '%s' does not exist in %s, check the repository settings of the building block definition.", *path, g.displayUrl()))
 		return errors.New("specified path does not exist")
 	}
 	return nil
@@ -155,10 +157,10 @@ func (g GitSource) insecureHint(cfg tfconfig.Config) string {
 }
 
 func (g GitSource) checkout(ctx context.Context, ref string) error {
-	g.step.Logf("Checking out ref %s of %s", ref, g.displayUrl())
+	slog.InfoContext(ctx, fmt.Sprintf("Checking out ref %s of %s", ref, g.displayUrl()))
 	hash, err := g.resolveRef(ctx, ref)
 	if err != nil {
-		g.step.Logf("Resolving ref %s of %s failed: %v", ref, g.displayUrl(), err)
+		slog.InfoContext(ctx, fmt.Sprintf("Resolving ref %s of %s failed: %v", ref, g.displayUrl(), err))
 		return err
 	}
 	return g.git(ctx, g.repoDir(), "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", hash, "--")
@@ -166,9 +168,11 @@ func (g GitSource) checkout(ctx context.Context, ref string) error {
 
 func (g GitSource) resolveRef(ctx context.Context, ref string) (string, error) {
 	for _, candidate := range []string{"refs/remotes/origin/" + ref, "refs/tags/" + ref, ref} {
-		cmd := g.gitCmd(ctx, g.repoDir(), "rev-parse", "--verify", "--quiet", "--end-of-options", candidate+"^{commit}")
+		stderr := executor.NewStepLogWriter(ctx, slog.LevelInfo)
+		cmd := g.gitCmd(ctx, stderr, g.repoDir(), "rev-parse", "--verify", "--quiet", "--end-of-options", candidate+"^{commit}")
 		cmd.Stdout = nil
 		out, err := cmd.Output()
+		_ = stderr.Close()
 		if err == nil {
 			return strings.TrimSpace(string(out)), nil
 		}
@@ -184,17 +188,19 @@ func (g GitSource) repoDir() string {
 }
 
 func (g GitSource) git(ctx context.Context, dir string, args ...string) error {
-	return g.gitCmd(ctx, dir, args...).Run()
+	output := executor.NewStepLogWriter(ctx, slog.LevelInfo)
+	defer func() { _ = output.Close() }()
+	return g.gitCmd(ctx, output, dir, args...).Run()
 }
 
-func (g GitSource) gitCmd(ctx context.Context, dir string, args ...string) *exec.Cmd {
+func (g GitSource) gitCmd(ctx context.Context, output io.Writer, dir string, args ...string) *exec.Cmd {
 	env := cleanSystemEnv()
 	maps.Copy(env, g.gitEnv())
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git takes the arguments that this source builds, each as its own argument.
 	cmd.Dir = dir
 	cmd.Env = environ(env)
-	cmd.Stdout = g.step
-	cmd.Stderr = g.step
+	cmd.Stdout = output
+	cmd.Stderr = output
 	return cmd
 }
 

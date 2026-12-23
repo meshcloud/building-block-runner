@@ -77,7 +77,7 @@ func Resolve(ctx context.Context, binDir, terraformVersion string) (Binary, erro
 	}
 	execPath := filepath.Join(binDir, tofuBinaryName)
 	if tofu := findLocalTofu(ctx); tofu.satisfies(constraints) {
-		slog.InfoContext(ctx, "using the tofu on PATH", "terraformVersion", terraformVersion, "version", tofu.version.Original(), "path", tofu.path)
+		slog.DebugContext(ctx, "using the tofu on PATH", "terraformVersion", terraformVersion, "version", tofu.version.Original(), "path", tofu.path)
 		if err = os.Symlink(tofu.path, execPath); err != nil {
 			return Binary{}, err
 		}
@@ -94,7 +94,7 @@ func Resolve(ctx context.Context, binDir, terraformVersion string) (Binary, erro
 			return Binary{}, err
 		}
 	}
-	slog.InfoContext(ctx, "installed the tf binary", "terraformVersion", terraformVersion, "version", ver.Original(), "path", execPath, "duration", time.Since(started))
+	slog.DebugContext(ctx, "installed the tf binary", "terraformVersion", terraformVersion, "version", ver.Original(), "path", execPath, "duration", time.Since(started))
 	return Binary{Path: execPath, Version: ver}, nil
 }
 
@@ -165,7 +165,7 @@ func downloadRelease(ctx context.Context, verConstraint, dir string) (string, *v
 		if ver, err = newestRelease(ctx, tofuReleases, constraints); err != nil {
 			return "", nil, err
 		}
-		slog.InfoContext(ctx, "resolved the tofu version constraint", "constraint", verConstraint, "version", ver.Original())
+		slog.DebugContext(ctx, "resolved the tofu version constraint", "constraint", verConstraint, "version", ver.Original())
 	}
 	binary, err := tofuReleases.Download(ctx, tofudl.DownloadOptVersion(tofudl.Version(ver.Original())))
 	if err != nil {

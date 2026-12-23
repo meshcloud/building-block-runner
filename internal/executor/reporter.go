@@ -26,7 +26,6 @@ type Reporter struct {
 	api      client.MeshBuildingBlockRunClient
 	runUuid  string
 	sourceId string
-	logCtx   context.Context //nolint:containedctx // a step log is an io.Writer, so it takes the context for its debug lines from here.
 
 	mu              sync.Mutex
 	registered      bool
@@ -42,7 +41,7 @@ type Reporter struct {
 }
 
 func NewReporter(api client.MeshBuildingBlockRunClient, runUuid, sourceId string) *Reporter {
-	return &Reporter{api: api, runUuid: runUuid, sourceId: sourceId, status: StatusInProgress, logCtx: context.Background()}
+	return &Reporter{api: api, runUuid: runUuid, sourceId: sourceId, status: StatusInProgress}
 }
 
 func (r *Reporter) Step(id, displayName string) *Step {
@@ -72,7 +71,6 @@ func (r *Reporter) Register(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.registered = true
-	r.logCtx = context.WithoutCancel(ctx)
 	return nil
 }
 
@@ -90,9 +88,6 @@ func (r *Reporter) HandOver() {
 
 func (r *Reporter) Finish(ctx context.Context) (Status, error) {
 	r.mu.Lock()
-	for _, step := range r.steps {
-		step.flushPartialLine(ctx)
-	}
 	if r.status != StatusFailed && !r.allEnded() {
 		r.fail("The run ended without a final status.")
 	}

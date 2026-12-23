@@ -54,7 +54,7 @@ func TestAccAsyncTf(t *testing.T) {
 
 			pc.requireAction(t, client.BuildingBlockActionNoAction)
 			assert.Contains(t, pc.runLog, "## Prepare Run "+succeeded)
-			assert.Contains(t, pc.runLog, "WARN: asynchronous Terraform")
+			assert.Contains(t, pc.runLog, "Warning: Asynchronous Terraform")
 			assert.NotContains(t, pc.runLog, "Run Terraform Apply", "an async run reports its single trigger step")
 			pc.assertMockStep(t, executor.StatusSucceeded)
 			pc.assertHandedOver(t)

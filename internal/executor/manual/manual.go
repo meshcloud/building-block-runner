@@ -20,9 +20,9 @@ func Execute(ctx context.Context, run executor.Run) error {
 	if err := run.Reporter.Register(ctx); err != nil {
 		return err
 	}
-	return step.Run(func() error {
+	return step.Run(ctx, func(ctx context.Context) error {
 		step.SetOutputs(outputsFrom(run.Spec.BuildingBlock.Spec.Inputs))
-		slog.InfoContext(ctx, "the manual run echoes its inputs as outputs", "count", len(run.Spec.BuildingBlock.Spec.Inputs))
+		slog.DebugContext(ctx, "the manual run echoes its inputs as outputs", "count", len(run.Spec.BuildingBlock.Spec.Inputs))
 		return nil
 	})
 }

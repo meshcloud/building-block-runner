@@ -1,6 +1,7 @@
 package tf
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -21,14 +22,15 @@ func (tfcmd *PlanCommand) execute() error {
 	defer cancelPreparation()
 	defer func() { tfcmd.writeUsage(tf) }()
 	return tfcmd.runPhases(append(prepare,
-		phase{tfcmd.steps.execute, func() error { return tfcmd.plan(tf) }},
+		phase{tfcmd.steps.execute, func(ctx context.Context) error { return tfcmd.plan(ctx, tf) }},
 	)...)
 }
 
-func (tfcmd *PlanCommand) plan(tf Facade) error {
-	tfcmd.logTofuTo(tf, tfcmd.steps.execute)
+func (tfcmd *PlanCommand) plan(ctx context.Context, tf Facade) error {
+	flush := logTofuTo(ctx, tf)
+	defer flush()
 	planFile := tfcmd.planFile()
-	changed, err := tf.Plan(tfcmd.ctx, tfexec.Out(planFile), stateLockTimeout())
+	changed, err := tf.Plan(ctx, tfexec.Out(planFile), stateLockTimeout())
 	if err != nil {
 		return err
 	}
@@ -37,7 +39,7 @@ func (tfcmd *PlanCommand) plan(tf Facade) error {
 	if _, found := tfcmd.run.Links["artifactUpload"]; !found {
 		return errors.New("no artifact upload URL provided for DETECT run; cannot persist plan for a follow-up APPLY")
 	}
-	if err := tfcmd.artifacts.UploadArtifact(tfcmd.ctx, tfcmd.run.Metadata.Uuid, planFile); err != nil {
+	if err := tfcmd.artifacts.UploadArtifact(ctx, tfcmd.run.Metadata.Uuid, planFile); err != nil {
 		return fmt.Errorf("failed to upload artifact: %w", err)
 	}
 	return nil

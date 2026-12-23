@@ -37,7 +37,7 @@ func fakeExecute(ctx context.Context, run executor.Run) error {
 	if err := run.Reporter.Register(ctx); err != nil {
 		return err
 	}
-	return step.Run(func() error { return hangWithGrandchild(ctx) })
+	return step.Run(ctx, hangWithGrandchild)
 }
 
 func hangWithGrandchild(ctx context.Context) error {

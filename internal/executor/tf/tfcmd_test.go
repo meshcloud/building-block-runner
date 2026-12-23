@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path"
@@ -41,7 +42,7 @@ func Test_saveInputFiles_savedUnencryptedTextFileViaDataUrl(t *testing.T) {
 		Type: client.MeshBuildingBlockIOTypeFile,
 	})
 
-	savedFiles, err := uut.saveInputFiles()
+	savedFiles, err := uut.saveInputFiles(t.Context())
 
 	assert.Equal(t, 1, savedFiles)
 	require.NoError(t, err)
@@ -68,7 +69,7 @@ func Test_saveInputFiles_overwriteIfFileAlreadyExists(t *testing.T) {
 	err := os.WriteFile(filePath, []byte("test"), 0o600)
 	require.NoError(t, err)
 
-	savedFiles, err := uut.saveInputFiles()
+	savedFiles, err := uut.saveInputFiles(t.Context())
 
 	assert.Equal(t, 1, savedFiles)
 	assert.NoError(t, err)
@@ -82,7 +83,7 @@ func Test_saveInputFiles_IgnoresNonFileVariables(t *testing.T) {
 		Type: client.MeshBuildingBlockIOTypeString,
 	})
 
-	savedFiles, err := uut.saveInputFiles()
+	savedFiles, err := uut.saveInputFiles(t.Context())
 
 	assert.Equal(t, 0, savedFiles)
 	assert.NoError(t, err)
@@ -97,7 +98,7 @@ func Test_saveInputFiles_ErrorsOnFilesAsEnvironments(t *testing.T) {
 		Type: client.MeshBuildingBlockIOTypeFile,
 	})
 
-	savedFiles, err := uut.saveInputFiles()
+	savedFiles, err := uut.saveInputFiles(t.Context())
 	require.ErrorContains(t, err, "variable 'testfile' with type FILE cannot be marked as environment va")
 	assert.Equal(t, 0, savedFiles)
 }
@@ -108,7 +109,7 @@ func Test_vars_ConsidersRegularVarsHigherThenThosePassedFromEnv(t *testing.T) {
 	addInput(uut, client.MeshBuildingBlockRunInput{Key: "v", Value: "value1"})
 	addInput(uut, client.MeshBuildingBlockRunInput{Key: "TF_VAR_v", Value: "value2", Env: true})
 
-	err := uut.vars()
+	err := uut.vars(t.Context())
 	require.NoError(t, err)
 
 	tfvarsPath := path.Join(uut.moduleDir, "aaaaaa_meshstack-e48f8924-a6c0-4ff0-9528-ff3c1f6f94d8.auto.tfvars")
@@ -123,7 +124,7 @@ func Test_vars_UsesVarsFromEnv(t *testing.T) {
 	addInput(uut, client.MeshBuildingBlockRunInput{Key: "v1", Value: "value1"})
 	addInput(uut, client.MeshBuildingBlockRunInput{Key: "TF_VAR_v2", Value: "value2", Env: true})
 
-	err := uut.vars()
+	err := uut.vars(t.Context())
 	require.NoError(t, err)
 
 	tfvarsPath := path.Join(uut.moduleDir, "aaaaaa_meshstack-e48f8924-a6c0-4ff0-9528-ff3c1f6f94d8.auto.tfvars")
@@ -162,7 +163,7 @@ func Test_vars_correctlyEncodesNoMatterTheType(t *testing.T) {
 	_, err = variableTf.WriteString(`variable "v8" { type = string }` + "\n")
 	require.NoError(t, err)
 
-	err = uut.vars()
+	err = uut.vars(t.Context())
 	require.NoError(t, err)
 
 	tfvarsPath := path.Join(uut.moduleDir, "aaaaaa_meshstack-e48f8924-a6c0-4ff0-9528-ff3c1f6f94d8.auto.tfvars")
@@ -210,11 +211,11 @@ func Test_FileAndRegularVariablesWorkTogether(t *testing.T) {
 		Type: client.MeshBuildingBlockIOTypeList,
 	})
 
-	savedFiles, err := uut.saveInputFiles()
+	savedFiles, err := uut.saveInputFiles(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, 1, savedFiles)
 
-	err = uut.vars()
+	err = uut.vars(t.Context())
 	require.NoError(t, err)
 
 	configFilePath := path.Join(uut.moduleDir, "config.json")
@@ -255,7 +256,7 @@ func Test_vars_WithSpecialCharacters(t *testing.T) {
 		Type: client.MeshBuildingBlockIOTypeString,
 	})
 
-	err := uut.vars()
+	err := uut.vars(t.Context())
 	require.NoError(t, err)
 
 	tfvarsPath := path.Join(uut.moduleDir, "aaaaaa_meshstack-e48f8924-a6c0-4ff0-9528-ff3c1f6f94d8.auto.tfvars")
@@ -278,7 +279,7 @@ func Test_vars_CodeInputThatIsNoValidHcl_ValueNotInLog(t *testing.T) {
 		Type: client.MeshBuildingBlockIOTypeCode,
 	})
 
-	require.NoError(t, uut.vars())
+	require.NoError(t, uut.vars(stepContext(t, uut)))
 
 	updateLog := stepLog()
 	assert.Contains(t, updateLog, "While adding variable 'secret_code': Failed to parse input as JSON or HCL")
@@ -317,7 +318,7 @@ func Test_vars_WithPrettyPrintedJSONObjects(t *testing.T) {
 	uut.run.Spec.BuildingBlock.Uuid = "some-bbd-id-123"
 	uut.run.Json = []byte("some-run-json")
 
-	err := uut.vars()
+	err := uut.vars(t.Context())
 	require.NoError(t, err)
 
 	tfvarsPath := path.Join(uut.moduleDir, "aaaaaa_meshstack-e48f8924-a6c0-4ff0-9528-ff3c1f6f94d8.auto.tfvars")
@@ -354,10 +355,10 @@ func Test_setEnvWith_CreatesMeshStackRunVarsFileAndSetsTfVarEnv(t *testing.T) {
 	uut.run.Spec.BuildingBlock.Uuid = "test-bb-id"
 	uut.run.Metadata.Uuid = testRunUuid
 
-	capturedEnv, err := uut.buildTfEnv()
+	capturedEnv, err := uut.buildTfEnv(t.Context())
 	require.NoError(t, err)
 
-	err = uut.vars()
+	err = uut.vars(t.Context())
 	require.NoError(t, err)
 
 	meshStackVarsPath := path.Join(uut.moduleDir, "meshStack_run_vars.tf")
@@ -408,7 +409,7 @@ func Test_vars_OmitsRunScopedVarValuesOnDetectAndSavedPlanReplay(t *testing.T) {
 			uut.run.Metadata.Uuid = testRunUuid
 			uut.run.Json = []byte("some-run-json")
 
-			require.NoError(t, uut.vars())
+			require.NoError(t, uut.vars(t.Context()))
 
 			tfvars := readGeneratedTfvars(t, uut)
 			assert.Regexp(t, `meshstack_building_block_id\s+= "some-bbd-id-123"`, tfvars)
@@ -440,7 +441,7 @@ func Test_vars_SkipsDeclaringVariablesAlreadyDeclaredByBuildingBlock(t *testing.
 	err := os.WriteFile(path.Join(uut.moduleDir, "variables.tf"), customMeshStackRunVarsTf, 0o600)
 	require.NoError(t, err)
 
-	require.NoError(t, uut.vars())
+	require.NoError(t, uut.vars(t.Context()))
 
 	declPath := path.Join(uut.moduleDir, "meshStack_run_vars.tf")
 	decl, err := os.ReadFile(declPath)
@@ -471,10 +472,10 @@ func Test_setEnvWith_DoesNotOverwriteExistingMeshStackRunVarsFile(t *testing.T) 
 	err := os.WriteFile(meshStackVarsPath, customMeshStackRunVarsTf, 0o600)
 	require.NoError(t, err)
 
-	capturedEnv, err := uut.buildTfEnv()
+	capturedEnv, err := uut.buildTfEnv(t.Context())
 	require.NoError(t, err)
 
-	err = uut.vars()
+	err = uut.vars(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, "should-be-there", capturedEnv["ENV_FROM_VAR"])
@@ -491,7 +492,7 @@ func Test_buildTfEnv_WithMeshBackendFallbackAndRunToken_SetsTfHttpBasicAuthEnv(t
 	uut.run.terraform().UseMeshHttpBackendFallback = true
 	uut.run.Spec.RunToken = "ephemeral-run-token"
 
-	capturedEnv, err := uut.buildTfEnv()
+	capturedEnv, err := uut.buildTfEnv(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, MeshStackRunTokenBasicUser, capturedEnv["TF_HTTP_USERNAME"])
@@ -504,7 +505,7 @@ func Test_buildTfEnv_WithoutMeshBackendFallback_DoesNotSetTfHttpBasicAuthEnv(t *
 	uut.run.terraform().UseMeshHttpBackendFallback = false
 	uut.run.Spec.RunToken = "ephemeral-run-token"
 
-	capturedEnv, err := uut.buildTfEnv()
+	capturedEnv, err := uut.buildTfEnv(t.Context())
 	require.NoError(t, err)
 
 	assert.NotContains(t, capturedEnv, "TF_HTTP_USERNAME")
@@ -513,7 +514,7 @@ func Test_buildTfEnv_WithoutMeshBackendFallback_DoesNotSetTfHttpBasicAuthEnv(t *
 	uut.run.terraform().UseMeshHttpBackendFallback = true
 	uut.run.Spec.RunToken = ""
 
-	capturedEnv, err = uut.buildTfEnv()
+	capturedEnv, err = uut.buildTfEnv(t.Context())
 	require.NoError(t, err)
 
 	assert.NotContains(t, capturedEnv, "TF_HTTP_USERNAME")
@@ -525,7 +526,7 @@ func Test_createMeshStackHttpBackendFile_MissingRunToken_ReturnsError(t *testing
 	uut.run.Spec.BuildingBlock.Uuid = "test-bb-id"
 	uut.run.Spec.BuildingBlock.Spec.WorkspaceIdentifier = "test-workspace"
 
-	err := uut.createMeshStackHttpBackendFile()
+	err := uut.createMeshStackHttpBackendFile(t.Context())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "runToken is empty")
 
@@ -546,7 +547,7 @@ func Test_createMeshStackHttpBackendFile_WithRunToken(t *testing.T) {
 	uut.run.Spec.RunToken = "ephemeral-run-token"
 	uut.run.Links = hal.Links{"meshstackBaseUrl": {Href: "https://meshstack.example.com"}}
 
-	err := uut.createMeshStackHttpBackendFile()
+	err := uut.createMeshStackHttpBackendFile(t.Context())
 	require.NoError(t, err)
 
 	content := readGeneratedBackendFile(t, uut.moduleDir)
@@ -566,7 +567,7 @@ func Test_createMeshStackHttpBackendFile_WithTfStateLockUrl_LocksViaPostAndDelet
 		"tfStateLock":      {Href: "https://meshstack.example.com/api/terraform/state/workspace/test-workspace/buildingBlock/test-bb-id/lock"},
 	}
 
-	require.NoError(t, uut.createMeshStackHttpBackendFile())
+	require.NoError(t, uut.createMeshStackHttpBackendFile(t.Context()))
 
 	content := readGeneratedBackendFile(t, uut.moduleDir)
 	goldie.New(t, goldie.WithNameSuffix(".golden.tf")).Assert(t, "backend-with-lock", content)
@@ -591,7 +592,7 @@ func Test_RunnerCredentialsInTheProcessEnvironment_ReachNeitherTofuNorThePreRunS
 		t.Setenv(key, "secret")
 	}
 
-	tfEnv, err := makeTestGenericCmd(t).buildTfEnv()
+	tfEnv, err := makeTestGenericCmd(t).buildTfEnv(t.Context())
 	require.NoError(t, err)
 	scriptEnv := buildScriptEnvironmentVariables("/tf/bin", "/user-message.txt", tfEnv)
 
@@ -610,7 +611,7 @@ func Test_buildTfEnv_PassesProxyAndCaSettingsAndNothingUnlisted(t *testing.T) {
 	}
 	t.Setenv("UNLISTED", "value")
 
-	tfEnv, err := makeTestGenericCmd(t).buildTfEnv()
+	tfEnv, err := makeTestGenericCmd(t).buildTfEnv(t.Context())
 	require.NoError(t, err)
 
 	for _, key := range proxyAndCa {
@@ -641,6 +642,9 @@ func (s *statusRecorder) UpdateSourceSteps(_ context.Context, _, _ string, updat
 
 func newTestReporter(t *testing.T) (r *executor.Reporter, steps tfSteps, finishedStepLog func() string) {
 	t.Helper()
+	defaultLogger := slog.Default()
+	slog.SetDefault(slog.New(executor.NewStepLogHandler(slog.DiscardHandler)))
+	t.Cleanup(func() { slog.SetDefault(defaultLogger) })
 	api := &statusRecorder{}
 	r = executor.NewReporter(api, "a-run", uuid.New().String())
 	step := r.Step("test", "Test")
@@ -651,4 +655,9 @@ func newTestReporter(t *testing.T) (r *executor.Reporter, steps tfSteps, finishe
 		require.NoError(t, err)
 		return *cmp.Or(api.last.Steps[0].SystemMessage, new(""))
 	}
+}
+
+func stepContext(t *testing.T, tfcmd *GenericCmd) context.Context {
+	t.Helper()
+	return tfcmd.steps.input.Context(t.Context())
 }

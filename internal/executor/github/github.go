@@ -51,11 +51,11 @@ func Execute(ctx context.Context, run executor.Run) error {
 	}
 	w := &workflow{reporter: run.Reporter}
 	var runId int64
-	err := trigger.Run(func() error {
+	err := trigger.Run(ctx, func(ctx context.Context) error {
 		var err error
 		runId, err = w.dispatch(ctx, run)
 		if err != nil {
-			trigger.Logf("%v", err)
+			slog.InfoContext(ctx, err.Error())
 			trigger.UserLogf("%s", triggerFailure(err))
 		}
 		return err
@@ -70,7 +70,7 @@ func Execute(ctx context.Context, run executor.Run) error {
 	}
 	trigger.UserLogf("Triggered the GitHub workflow %s, waiting for its run to complete.", w.file)
 	trigger.SetStatus(executor.StatusInProgress)
-	status, err := w.await(ctx, runId)
+	status, err := w.await(trigger.Context(ctx), runId)
 	trigger.SetStatus(status)
 	if err != nil {
 		trigger.UserLogf("%v", err)
@@ -130,7 +130,7 @@ func (w *workflow) dispatch(ctx context.Context, run executor.Run) (int64, error
 			return 0, fmt.Errorf("decode the answer to the dispatch of the GitHub workflow %s: %w", w.file, err)
 		}
 	}
-	slog.InfoContext(ctx, "dispatched the GitHub workflow", "repository", w.impl.Owner+"/"+w.impl.Repository, "workflow", w.file, "workflowRun", dispatched.WorkflowRunId)
+	slog.InfoContext(ctx, "Dispatched the GitHub workflow "+w.file+" in "+w.impl.Owner+"/"+w.impl.Repository+".", "workflowRun", dispatched.WorkflowRunId)
 	return dispatched.WorkflowRunId, nil
 }
 

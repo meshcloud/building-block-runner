@@ -27,7 +27,7 @@ func Execute(ctx context.Context, run executor.Run) error {
 	if err := run.Reporter.Register(ctx); err != nil {
 		return err
 	}
-	err := step.Run(func() error {
+	err := step.Run(ctx, func(ctx context.Context) error {
 		implementation := run.Spec.Definition.Spec.Implementation.GitlabCiCd
 		if implementation == nil {
 			return errors.New("the run has no GitLab implementation")
@@ -57,7 +57,7 @@ func triggerPipeline(ctx context.Context, step *executor.Step, run executor.Run,
 	}
 	responseBody, err := http.ReadAllBody(executor.NewHttpClient().DoRequest(ctx, http.MethodPost, endpoint, http.WithFormRequest(form), http.WithoutRedirects()))
 	if httpErr, ok := errors.AsType[http.Error](err); ok {
-		step.Logf("GitLab answered %d: %s", httpErr.StatusCode, httpErr.ResponseBody)
+		slog.InfoContext(ctx, fmt.Sprintf("GitLab answered %d: %s", httpErr.StatusCode, httpErr.ResponseBody))
 		return triggerError(implementation.ProjectId, httpErr)
 	}
 	if err != nil {
@@ -68,11 +68,10 @@ func triggerPipeline(ctx context.Context, step *executor.Step, run executor.Run,
 		WebUrl string `json:"web_url"`
 	}
 	if err := json.Unmarshal(responseBody, &pipeline); err != nil {
-		slog.WarnContext(ctx, "GitLab triggered the pipeline with an unexpected answer", "project", implementation.ProjectId, "error", err)
+		slog.WarnContext(ctx, "GitLab triggered the pipeline with an unexpected answer.", "error", err)
 	}
 	step.UserLogf("Triggered the configured GitLab pipeline")
-	step.Logf("Triggered pipeline %d in project %s: %s", pipeline.Id, implementation.ProjectId, pipeline.WebUrl)
-	slog.InfoContext(ctx, "triggered the GitLab pipeline", "project", implementation.ProjectId, "pipeline", pipeline.Id)
+	slog.InfoContext(ctx, "Triggered the GitLab pipeline.", "project", implementation.ProjectId, "pipeline", pipeline.Id, "url", pipeline.WebUrl)
 	return nil
 }
 
@@ -109,7 +108,7 @@ func triggerForm(ctx context.Context, run executor.Run, implementation client.Me
 		"MESHSTACK_BASE_URL":            run.Links["meshstackBaseUrl"].Href,
 	} {
 		if href == "" {
-			slog.WarnContext(ctx, "the run lacks the link for a GitLab variable", "variable", name)
+			slog.WarnContext(ctx, "The run has no link for the GitLab variable "+name+".")
 			continue
 		}
 		form["variables["+name+"]"] = href

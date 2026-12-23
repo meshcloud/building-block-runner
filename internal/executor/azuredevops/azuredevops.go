@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/meshcloud/meshstack-cli/client"
 
@@ -24,14 +25,14 @@ func Execute(ctx context.Context, run executor.Run) error {
 	if implementation == nil {
 		return errors.New("the run has no Azure DevOps implementation")
 	}
-	err := trigger.Run(func() error {
+	err := trigger.Run(ctx, func(ctx context.Context) error {
 		ado, started, err := triggerPipeline(ctx, run.MeshBuildingBlockRun, *implementation)
 		if err != nil {
 			trigger.UserLogf("Could not trigger the Azure DevOps Pipeline")
-			trigger.Logf("%v", err)
+			slog.InfoContext(ctx, err.Error())
 			return err
 		}
-		trigger.Logf("Triggered pipeline run %d. View run: %s", started.Id, started.webUrl())
+		slog.InfoContext(ctx, "Triggered the pipeline run.", "pipelineRun", started.Id, "url", started.webUrl())
 		if implementation.Async {
 			trigger.UserLogf("Triggered Azure DevOps Pipeline. Will wait for API updates on status...")
 			run.Reporter.HandOver()

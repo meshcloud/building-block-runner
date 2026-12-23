@@ -31,6 +31,7 @@ import (
 	tfconfig "github.com/meshcloud/building-block-runner/v2/internal/config/tf"
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
 	"github.com/meshcloud/building-block-runner/v2/internal/executor/tf/tfbinary"
+	"github.com/meshcloud/building-block-runner/v2/internal/git"
 )
 
 const (
@@ -52,7 +53,8 @@ type GenericCmd struct {
 	ctx                  context.Context //nolint:containedctx // a command lives for one run and is cancelled with it.
 	run                  run
 	cfg                  tfconfig.Config
-	source               GitSource
+	runDir               string
+	git                  git.Options
 	moduleDir            string
 	useWorkspaces        bool
 	initialized          bool
@@ -315,7 +317,7 @@ func (tfcmd *GenericCmd) buildTfEnv(ctx context.Context) (map[string]string, err
 	maps.Copy(env, cacheEnv)
 	var envKeys []string
 
-	gitEnv := tfcmd.source.gitEnv()
+	gitEnv := tfcmd.git.Env()
 	maps.Copy(env, gitEnv)
 	envKeys = slices.AppendSeq(envKeys, maps.Keys(gitEnv))
 

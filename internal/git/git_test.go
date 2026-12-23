@@ -1,4 +1,4 @@
-package tf
+package git
 
 import (
 	"testing"
@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func Test_IsTransientGitFailure_RetriesOnlyNetworkFailures(t *testing.T) {
+func Test_IsTransient_RetriesOnlyNetworkFailures(t *testing.T) {
 	for stderr, transient := range map[string]bool{
 		"fatal: unable to access 'https://github.com/o/r/': Could not resolve host: github.com":                        true,
 		"error: RPC failed; curl 56 GnuTLS recv error (-54): Error in the pull function.\nfatal: early EOF":            true,
@@ -21,6 +21,6 @@ func Test_IsTransientGitFailure_RetriesOnlyNetworkFailures(t *testing.T) {
 		"fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 403":                     false,
 		"fatal: destination path 'tf' already exists and is not an empty directory.":                                   false,
 	} {
-		assert.Equal(t, transient, isTransientGitFailure(stderr), stderr)
+		assert.Equal(t, transient, isTransient(stderr), stderr)
 	}
 }

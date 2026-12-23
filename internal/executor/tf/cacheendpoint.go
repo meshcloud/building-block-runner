@@ -37,7 +37,7 @@ func (tfcmd *GenericCmd) cacheEnv(ctx context.Context) (map[string]string, error
 	if err != nil {
 		return nil, err
 	}
-	cliConfigFile := filepath.Join(tfcmd.source.runDir, cacheCliConfigFile)
+	cliConfigFile := filepath.Join(tfcmd.runDir, cacheCliConfigFile)
 	if err := os.WriteFile(cliConfigFile, []byte(cliConfig), 0o600); err != nil {
 		return nil, err
 	}

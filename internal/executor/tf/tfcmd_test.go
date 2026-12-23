@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/meshcloud/building-block-runner/v2/internal/executor"
+	"github.com/meshcloud/building-block-runner/v2/internal/git"
 )
 
 //go:embed testdata/custom_meshStack_run_vars.tf
@@ -622,7 +623,7 @@ func Test_buildTfEnv_PassesProxyAndCaSettingsAndNothingUnlisted(t *testing.T) {
 		"MESHSTACK_ENDPOINT", "MESHSTACK_SKIP_VERSION_CHECK", "TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH",
 		"CHECKPOINT_DISABLE", "TF_IN_AUTOMATION", "TF_CLI_CONFIG_FILE",
 		"TF_REGISTRY_DISCOVERY_RETRY", "TF_PROVIDER_DOWNLOAD_RETRY", "TF_REGISTRY_CLIENT_TIMEOUT", "TF_HTTP_RETRY_MAX",
-	}, slices.Collect(maps.Keys(GitSource{}.gitEnv()))), slices.Collect(maps.Keys(tfEnv)))
+	}, slices.Collect(maps.Keys(git.Options{}.Env()))), slices.Collect(maps.Keys(tfEnv)))
 }
 
 type statusRecorder struct {

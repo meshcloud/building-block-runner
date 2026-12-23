@@ -82,12 +82,6 @@ func (s *Server) Url(t *testing.T, repoDir string) string {
 	return "ssh://git@" + s.Addr + repoDir
 }
 
-// DisplayUrl is the URL as the runner logs it, without the user.
-func (s *Server) DisplayUrl(t *testing.T, repoDir string) string {
-	t.Helper()
-	return "ssh://" + s.Addr + repoDir
-}
-
 func (s *Server) KnownHost(t *testing.T) map[string]any {
 	t.Helper()
 	keyType, keyValue, _ := strings.Cut(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.hostKey))), " ")

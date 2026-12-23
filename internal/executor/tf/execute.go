@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/meshcloud/meshstack-cli/client"
 
@@ -33,16 +34,20 @@ func Execute(ctx context.Context, executorRun executor.Run, cfg tfconfig.Config)
 	if err != nil {
 		return err
 	}
+	moduleDir := filepath.Join(runDir, cloneDir)
+	if path := run.terraform().RepositoryPath; path != nil {
+		moduleDir = filepath.Join(moduleDir, *path)
+	}
 	r := run.Reporter
 	async := run.terraform().Async
 	steps := declareSteps(r, run.behavior, async)
-	source := GitSource{repository: run.terraform(), runDir: runDir}
 	tfCommand := newCmd(GenericCmd{
 		ctx:                  ctx,
 		run:                  run,
 		cfg:                  cfg,
-		source:               source,
-		moduleDir:            source.ModuleDir(),
+		runDir:               runDir,
+		git:                  run.gitOptions(runDir, cfg),
+		moduleDir:            moduleDir,
 		useWorkspaces:        true,
 		keycloakWifTokenFile: os.Getenv(dispatcher.EnvKeycloakWifToken),
 		nixTools:             imageNixTools(ctx),

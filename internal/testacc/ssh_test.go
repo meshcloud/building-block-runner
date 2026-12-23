@@ -138,7 +138,7 @@ func TestAccSsh(t *testing.T) {
 		stalled.Wait()
 
 		runLog := d.RequireAction(t, client.BuildingBlockActionNoAction)
-		displayUrl := "ssh://" + proxy.Addr + repoDir
+		displayUrl := "ssh://git@" + proxy.Addr + repoDir
 		assert.Contains(t, runLog, "git clone of "+displayUrl+" failed in attempt 1 of 4")
 		assert.Contains(t, runLog, "Cloned "+displayUrl+".")
 	})
@@ -173,7 +173,7 @@ func deploySsh(t *testing.T, s harness.Suite, c sshCase) (harness.Deployment, st
 		runner.SshKnownHosts = writeKnownHosts(t, server)
 	}
 	d := harness.Deploy(t, s, harness.Case{Files: caseFiles(t), ImplementationType: "TERRAFORM", Runner: runner, Vars: vars})
-	return d, server.DisplayUrl(t, rootDir)
+	return d, server.Url(t, rootDir)
 }
 
 func writeKnownHosts(t *testing.T, server *sshgit.Server) string {

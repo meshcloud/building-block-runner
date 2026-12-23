@@ -153,3 +153,11 @@ func readUserMsgFile(filePath string) string {
 
 	return strings.TrimSpace(string(data))
 }
+
+func environ(env map[string]string) []string {
+	list := make([]string, 0, len(env))
+	for k, v := range env {
+		list = append(list, k+"="+v)
+	}
+	return list
+}

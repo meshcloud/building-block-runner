@@ -1,4 +1,5 @@
-package tf
+// Package ssh writes the ssh client configuration of a run.
+package ssh
 
 import (
 	"bytes"
@@ -11,55 +12,81 @@ import (
 	"path/filepath"
 	"strings"
 	"text/template"
-
-	"github.com/meshcloud/meshstack-cli/client"
 )
 
 const (
-	sshPrivateKeyFile = "private_key"
-	sshKnownHostsFile = "known_hosts"
-	sshConfigFile     = "ssh_config"
+	privateKeyFile = "private_key"
+	knownHostsFile = "known_hosts"
+	configFile     = "ssh_config"
 )
 
 //go:embed ssh_config.tmpl
-var sshConfigTmpl string
+var configTmpl string
 
-var sshConfigTemplate = template.Must(template.New(sshConfigFile).Funcs(template.FuncMap{"quote": sshConfigQuote}).Parse(sshConfigTmpl))
+var configTemplate = template.Must(template.New(configFile).Funcs(template.FuncMap{"quote": configQuote}).Parse(configTmpl))
 
-type sshConfig struct {
+// Config is the ssh client configuration in Dir.
+type Config struct {
+	Dir        string
+	PrivateKey string
+	KnownHost  *KnownHost
+	// SkipHostKeyValidation applies only with a PrivateKey.
+	SkipHostKeyValidation bool
+	// User applies only with a PrivateKey; empty leaves ssh's default.
+	User string
+}
+
+type KnownHost struct {
+	Host     string
+	KeyType  string
+	KeyValue string
+}
+
+type configValues struct {
+	User            string
 	IdentityFile    string
 	KnownHostsFiles []string
 	Insecure        bool
 }
 
-// writeSshDir writes an ssh_config for every run, so that its timeouts also apply to a repository without a key.
-func writeSshDir(dir string, repository *client.MeshBuildingBlockRunTerraformImplementation, insecureHostKeys bool) error {
-	if err := os.Mkdir(dir, 0o700); err != nil {
+// Write creates Dir with the config, also without a key, so that its timeouts apply to every connection.
+func (c Config) Write() error {
+	if err := os.Mkdir(c.Dir, 0o700); err != nil {
 		return err
 	}
-	var cfg sshConfig
-	if repository.SshPrivateKey != nil {
-		if err := writeSshKeys(dir, repository, &cfg); err != nil {
+	var values configValues
+	if c.PrivateKey != "" {
+		if err := c.writeKeys(&values); err != nil {
 			return err
 		}
-		cfg.Insecure = insecureHostKeys
+		values.User = c.User
+		values.Insecure = c.SkipHostKeyValidation
 	}
-	cfg.KnownHostsFiles = append(cfg.KnownHostsFiles, systemKnownHostsFiles()...)
-	return writeSshConfig(filepath.Join(dir, sshConfigFile), cfg)
+	values.KnownHostsFiles = append(values.KnownHostsFiles, systemKnownHostsFiles()...)
+	return writeConfig(c.ConfigPath(), values)
 }
 
-func writeSshKeys(dir string, repository *client.MeshBuildingBlockRunTerraformImplementation, cfg *sshConfig) error {
-	cfg.IdentityFile = filepath.Join(dir, sshPrivateKeyFile)
-	if err := os.WriteFile(cfg.IdentityFile, normalizedPrivateKey(*repository.SshPrivateKey), 0o600); err != nil {
+func (c Config) ConfigPath() string {
+	return filepath.Join(c.Dir, configFile)
+}
+
+// Command runs ssh with the config, as GIT_SSH_COMMAND expects it.
+func (c Config) Command() string {
+	return "ssh -F " + shellQuote(c.ConfigPath())
+}
+
+func (c Config) writeKeys(values *configValues) error {
+	values.IdentityFile = filepath.Join(c.Dir, privateKeyFile)
+	if err := os.WriteFile(values.IdentityFile, normalizedPrivateKey(c.PrivateKey), 0o600); err != nil {
 		return err
 	}
-	if knownHost := repository.KnownHost; knownHost != nil {
-		knownHosts := filepath.Join(dir, sshKnownHostsFile)
+	if knownHost := c.KnownHost; knownHost != nil {
+		knownHosts := filepath.Join(c.Dir, knownHostsFile)
 		line := fmt.Sprintf("%s %s %s\n", knownHostsPatterns(knownHost.Host), knownHost.KeyType, knownHost.KeyValue)
 		if err := os.WriteFile(knownHosts, []byte(line), 0o600); err != nil {
 			return err
 		}
-		cfg.KnownHostsFiles = append(cfg.KnownHostsFiles, knownHosts)
+		values.KnownHostsFiles = append(values.KnownHostsFiles, knownHosts)
 	}
 	return nil
 }
@@ -81,9 +108,9 @@ func knownHostsPatterns(hosts string) string {
 	return strings.Join(patterns, ",")
 }
 
-func writeSshConfig(path string, cfg sshConfig) error {
+func writeConfig(path string, values configValues) error {
 	var b bytes.Buffer
-	if err := sshConfigTemplate.Execute(&b, cfg); err != nil {
+	if err := configTemplate.Execute(&b, values); err != nil {
 		return err
 	}
 	return os.WriteFile(path, b.Bytes(), 0o600)
@@ -103,7 +130,7 @@ func systemKnownHostsFiles() []string {
 	return files
 }
 
-func sshConfigQuote(arg string) (string, error) {
+func configQuote(arg string) (string, error) {
 	if strings.ContainsAny(arg, "\"\n") {
 		return "", errors.New("ssh_config argument contains a quote or newline")
 	}
@@ -112,6 +139,10 @@ func sshConfigQuote(arg string) (string, error) {
 		return `"` + arg + `"`, nil
 	}
 	return arg, nil
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // normalizedPrivateKey re-encodes a PEM key, because ssh rejects an OpenSSH key with CRLF line endings

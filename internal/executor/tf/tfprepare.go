@@ -30,10 +30,10 @@ func (tfcmd *GenericCmd) preparePhases(tf *Facade, tfEnv *map[string]string) ([]
 }
 
 func (tfcmd *GenericCmd) prepareSources(ctx context.Context) (Facade, map[string]string, error) {
-	if err := tfcmd.source.Fetch(ctx, tfcmd.cfg); err != nil {
+	if err := tfcmd.fetchSources(ctx); err != nil {
 		return nil, nil, timedOut(ctx, "the git clone", err)
 	}
-	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.source.runDir, "tofu-bin"), tfcmd.run.terraform().TerraformVersion)
+	binary, err := tfbinary.Resolve(ctx, filepath.Join(tfcmd.runDir, "tofu-bin"), tfcmd.run.terraform().TerraformVersion)
 	if err != nil {
 		return nil, nil, timedOut(ctx, "the tf install", err)
 	}

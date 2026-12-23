@@ -1,4 +1,4 @@
-package tf
+package ssh
 
 import (
 	"crypto/ed25519"
@@ -9,16 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/meshcloud/meshstack-cli/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/ssh"
+	cryptossh "golang.org/x/crypto/ssh"
 )
 
-func Test_SshKeys_NormalizesPrivateKey(t *testing.T) {
+func Test_Keys_NormalizesPrivateKey(t *testing.T) {
 	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	block, err := ssh.MarshalPrivateKey(privateKey, "")
+	block, err := cryptossh.MarshalPrivateKey(privateKey, "")
 	require.NoError(t, err)
 	key := string(pem.EncodeToMemory(block))
 
@@ -34,45 +33,44 @@ func Test_SshKeys_NormalizesPrivateKey(t *testing.T) {
 		"after ec parameters": {stored: "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n" + key, expected: key},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			var cfg sshConfig
+			var values configValues
 
-			require.NoError(t, writeSshKeys(dir, &client.MeshBuildingBlockRunTerraformImplementation{SshPrivateKey: new(test.stored)}, &cfg))
+			require.NoError(t, Config{Dir: t.TempDir(), PrivateKey: test.stored}.writeKeys(&values))
 
-			written, err := os.ReadFile(cfg.IdentityFile)
+			written, err := os.ReadFile(values.IdentityFile)
 			require.NoError(t, err)
 			assert.Equal(t, test.expected, string(written))
 		})
 	}
 }
 
-func Test_SshConfig_QuotesPathsAndEscapesTokens(t *testing.T) {
+func Test_Config_QuotesPathsAndEscapesTokens(t *testing.T) {
 	for name, test := range map[string]struct {
-		cfg      sshConfig
+		values   configValues
 		expected string
 	}{
 		"known hosts": {
-			cfg: sshConfig{IdentityFile: "/run dir/ssh/private_key", KnownHostsFiles: []string{"/run dir/ssh/known_hosts", "/home/100%/known_hosts"}},
+			values: configValues{User: "git", IdentityFile: "/run dir/ssh/private_key", KnownHostsFiles: []string{"/run dir/ssh/known_hosts", "/home/100%/known_hosts"}},
 			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  User git\n  IdentityFile \"/run dir/ssh/private_key\"\n  IdentitiesOnly yes\n" +
 				"  UserKnownHostsFile \"/run dir/ssh/known_hosts\" /home/100%%/known_hosts\n  StrictHostKeyChecking yes\n",
 		},
 		"no known hosts": {
-			cfg:      sshConfig{IdentityFile: "/ssh/private_key"},
+			values:   configValues{User: "git", IdentityFile: "/ssh/private_key"},
 			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  User git\n  IdentityFile /ssh/private_key\n  IdentitiesOnly yes\n  UserKnownHostsFile none\n  StrictHostKeyChecking yes\n",
 		},
 		"no key": {
-			cfg:      sshConfig{KnownHostsFiles: []string{"/etc/ssh/ssh_known_hosts"}},
+			values:   configValues{KnownHostsFiles: []string{"/etc/ssh/ssh_known_hosts"}},
 			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  UserKnownHostsFile /etc/ssh/ssh_known_hosts\n  StrictHostKeyChecking yes\n",
 		},
 		"insecure": {
-			cfg:      sshConfig{IdentityFile: "/ssh/private_key", KnownHostsFiles: []string{"/ssh/known_hosts"}, Insecure: true},
+			values:   configValues{User: "git", IdentityFile: "/ssh/private_key", KnownHostsFiles: []string{"/ssh/known_hosts"}, Insecure: true},
 			expected: "Host *\n  ConnectTimeout 30\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n  User git\n  IdentityFile /ssh/private_key\n  IdentitiesOnly yes\n  UserKnownHostsFile /dev/null\n  StrictHostKeyChecking no\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), sshConfigFile)
+			path := filepath.Join(t.TempDir(), configFile)
 
-			require.NoError(t, writeSshConfig(path, test.cfg))
+			require.NoError(t, writeConfig(path, test.values))
 
 			written, err := os.ReadFile(path)
 			require.NoError(t, err)
@@ -81,7 +79,7 @@ func Test_SshConfig_QuotesPathsAndEscapesTokens(t *testing.T) {
 	}
 
 	t.Run("refuses a path with a quote", func(t *testing.T) {
-		err := writeSshConfig(filepath.Join(t.TempDir(), sshConfigFile), sshConfig{IdentityFile: `/a"b/private_key`})
+		err := writeConfig(filepath.Join(t.TempDir(), configFile), configValues{IdentityFile: `/a"b/private_key`})
 
 		assert.ErrorContains(t, err, "ssh_config argument contains a quote or newline")
 	})

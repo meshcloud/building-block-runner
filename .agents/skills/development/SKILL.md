@@ -9,6 +9,8 @@ with a flake and an image of its own; the runner side of the cache, `tf.cacheEnd
 
 - `internal/config` loads `runner-config.yml` (the new layout and the legacy ones) and validates it per mode.
 - `internal/crypto` holds the private keys and decrypts the sensitive inputs of a run.
+- `internal/git` clones the repository of a tf run and sets the git environment of tofu's module fetches.
+  `git.RepositoryUrl` masks the userinfo whenever it is printed. `internal/ssh` writes the ssh config they use.
 - `internal/poller` claims and decrypts runs and hands them to the dispatcher the build tags select. It builds the
   meshStack client with meshstack-cli's `auth.ResolveClient` and `config.Meshstack` as a `setting.FallbackSource`, so
   the `MESHSTACK_*` environment overrides the file, and reports FAILED for a run whose exit code says it did not
